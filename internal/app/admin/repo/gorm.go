@@ -872,7 +872,7 @@ func (r *GORMRepository) TogglePluginStatus(ctx context.Context, id string) erro
 
 func (r *GORMRepository) PluginsChanged(ctx context.Context) (bool, error) {
 	var state PluginState
-	err := r.provider.Read().WithContext(ctx).Where("key = ?", pluginChangedStateKey).First(&state).Error
+	err := r.provider.Read().WithContext(ctx).Where(PluginState{Key: pluginChangedStateKey}).First(&state).Error
 	if err == gorm.ErrRecordNotFound {
 		return false, nil
 	}
@@ -1039,8 +1039,12 @@ func seedDataScopeRules(tx *gorm.DB, source map[int][]int) error {
 }
 
 func setPluginChanged(tx *gorm.DB, changed bool) error {
+	return setPluginChangedQuery(tx, changed).Error
+}
+
+func setPluginChangedQuery(tx *gorm.DB, changed bool) *gorm.DB {
 	state := PluginState{Key: pluginChangedStateKey, Value: changed}
-	return tx.Where("key = ?", pluginChangedStateKey).Assign(state).FirstOrCreate(&state).Error
+	return tx.Where(PluginState{Key: pluginChangedStateKey}).Assign(state).FirstOrCreate(&state)
 }
 
 func updateUserColumns(query *gorm.DB, id int, updates map[string]any) error {

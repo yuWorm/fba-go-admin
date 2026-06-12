@@ -2,6 +2,7 @@ package repo_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -10,8 +11,10 @@ import (
 	"github.com/yuWorm/fba-go-template/admin/internal/app/admin/model"
 	"github.com/yuWorm/fba-go-template/admin/internal/app/admin/repo"
 	"github.com/yuWorm/fba-go/core/db"
+	"gorm.io/driver/mysql"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 func TestGORMRepositoryPersistsCoreAdminRelations(t *testing.T) {
@@ -198,6 +201,51 @@ func TestGORMRepositoryPersistsPlugins(t *testing.T) {
 	if _, err := nextRepository.GetPlugin(ctx, "external"); err != repo.ErrNotFound {
 		t.Fatalf("GetPlugin(external after uninstall) error = %v, want ErrNotFound", err)
 	}
+}
+
+func TestPluginStateQueryQuotesMySQLReservedKeyColumn(t *testing.T) {
+	capture := &sqlCaptureLogger{}
+	database, err := gorm.Open(mysql.New(mysql.Config{
+		DSN:                       "gorm:gorm@tcp(127.0.0.1:9910)/gorm?charset=utf8&parseTime=True&loc=Local",
+		SkipInitializeWithVersion: true,
+	}), &gorm.Config{
+		DisableAutomaticPing: true,
+		DryRun:               true,
+		Logger:               capture,
+	})
+	if err != nil {
+		t.Fatalf("open dry-run mysql gorm: %v", err)
+	}
+
+	repository := repo.NewGORMRepository(db.NewGORMProvider(database, database), repo.SeedData())
+	_, _ = repository.PluginsChanged(context.Background())
+
+	sql := strings.Join(capture.statements, "\n")
+	if !strings.Contains(sql, "sys_plugin_state") {
+		t.Fatalf("captured SQL = %q, want plugin state query", sql)
+	}
+	if strings.Contains(sql, "WHERE key =") {
+		t.Fatalf("plugin state SQL uses unquoted reserved column: %s", sql)
+	}
+}
+
+type sqlCaptureLogger struct {
+	statements []string
+}
+
+func (l *sqlCaptureLogger) LogMode(logger.LogLevel) logger.Interface {
+	return l
+}
+
+func (l *sqlCaptureLogger) Info(context.Context, string, ...any) {}
+
+func (l *sqlCaptureLogger) Warn(context.Context, string, ...any) {}
+
+func (l *sqlCaptureLogger) Error(context.Context, string, ...any) {}
+
+func (l *sqlCaptureLogger) Trace(_ context.Context, _ time.Time, fc func() (string, int64), _ error) {
+	sql, _ := fc()
+	l.statements = append(l.statements, sql)
 }
 
 func TestGORMRepositoryPersistsLogs(t *testing.T) {
