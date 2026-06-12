@@ -150,7 +150,7 @@ func (s *AuthService) Login(ctx context.Context, param dto.AuthLoginParam, meta 
 		return dto.LoginToken{}, "", err
 	}
 	sessionUUID := "session-" + randomID()
-	token, refresh, err := s.issueLoginToken(ctx, user, sessionUUID, passwordExpireDaysRemaining)
+	token, refresh, err := s.issueLoginToken(ctx, user, sessionUUID, passwordExpireDaysRemaining, meta)
 	if err != nil {
 		return dto.LoginToken{}, "", err
 	}
@@ -178,7 +178,7 @@ func (s *AuthService) SwaggerLogin(ctx context.Context, username string, passwor
 	if err != nil {
 		return dto.SwaggerToken{}, err
 	}
-	if err := s.upsertSession(ctx, user, sessionUUID, access, expiresAt); err != nil {
+	if err := s.upsertSession(ctx, user, sessionUUID, access, expiresAt, RequestMetadata{}); err != nil {
 		return dto.SwaggerToken{}, err
 	}
 	return dto.SwaggerToken{
@@ -197,7 +197,7 @@ func (s *AuthService) OAuth2Login(ctx context.Context, user model.User, meta Req
 		return dto.LoginToken{}, "", err
 	}
 	sessionUUID := "session-" + randomID()
-	token, refresh, err := s.issueLoginToken(ctx, user, sessionUUID, nil)
+	token, refresh, err := s.issueLoginToken(ctx, user, sessionUUID, nil, meta)
 	if err != nil {
 		return dto.LoginToken{}, "", err
 	}
@@ -205,7 +205,7 @@ func (s *AuthService) OAuth2Login(ctx context.Context, user model.User, meta Req
 	return token, refresh, nil
 }
 
-func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (dto.AccessTokenBase, string, error) {
+func (s *AuthService) Refresh(ctx context.Context, refreshToken string, meta RequestMetadata) (dto.AccessTokenBase, string, error) {
 	userID, sessionUUID, ok := parseToken(refreshToken, "refresh")
 	if !ok {
 		return dto.AccessTokenBase{}, "", refreshRequestError("Refresh Token 已过期，请重新登录")
@@ -239,7 +239,7 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (dto.Acc
 	if err != nil {
 		return dto.AccessTokenBase{}, "", err
 	}
-	if err := s.replaceRefreshSession(ctx, user, session.SessionUUID, newSessionUUID, access, expiresAt); err != nil {
+	if err := s.replaceRefreshSession(ctx, user, session.SessionUUID, newSessionUUID, access, expiresAt, meta); err != nil {
 		return dto.AccessTokenBase{}, "", err
 	}
 	return dto.AccessTokenBase{
@@ -394,7 +394,7 @@ func ensureUserRolesAllowed(roles []rbac.Role) error {
 	return authForbiddenError("用户所属角色已被锁定，请联系系统管理员")
 }
 
-func (s *AuthService) issueLoginToken(ctx context.Context, user model.User, sessionUUID string, passwordExpireDaysRemaining *int) (dto.LoginToken, string, error) {
+func (s *AuthService) issueLoginToken(ctx context.Context, user model.User, sessionUUID string, passwordExpireDaysRemaining *int, meta RequestMetadata) (dto.LoginToken, string, error) {
 	access, expiresAt, err := s.issueAccessToken(ctx, user.ID, sessionUUID)
 	if err != nil {
 		return dto.LoginToken{}, "", err
@@ -406,7 +406,7 @@ func (s *AuthService) issueLoginToken(ctx context.Context, user model.User, sess
 	if err := s.clearOtherSessions(ctx, user, sessionUUID); err != nil {
 		return dto.LoginToken{}, "", err
 	}
-	if err := s.upsertSession(ctx, user, sessionUUID, access, expiresAt); err != nil {
+	if err := s.upsertSession(ctx, user, sessionUUID, access, expiresAt, meta); err != nil {
 		return dto.LoginToken{}, "", err
 	}
 	return dto.LoginToken{
@@ -420,17 +420,21 @@ func (s *AuthService) issueLoginToken(ctx context.Context, user model.User, sess
 	}, refresh, nil
 }
 
-func (s *AuthService) upsertSession(ctx context.Context, user model.User, sessionUUID string, accessToken string, expiresAt time.Time) error {
+func (s *AuthService) upsertSession(ctx context.Context, user model.User, sessionUUID string, accessToken string, expiresAt time.Time, meta RequestMetadata) error {
+	ip := meta.IP
+	if ip == "" {
+		ip = "127.0.0.1"
+	}
 	return s.repo.UpsertSession(ctx, model.Session{
 		ID:            user.ID,
 		SessionUUID:   sessionUUID,
 		AccessToken:   accessToken,
 		Username:      user.Username,
 		Nickname:      user.Nickname,
-		IP:            "127.0.0.1",
-		OS:            "unknown",
-		Browser:       "unknown",
-		Device:        "unknown",
+		IP:            ip,
+		OS:            metadataString(meta.OS, unknownClientValue),
+		Browser:       metadataString(meta.Browser, unknownClientValue),
+		Device:        metadataString(meta.Device, unknownClientValue),
 		Status:        user.Status,
 		LastLoginTime: sessionLastLoginTime(user),
 		ExpireTime:    expiresAt,
@@ -453,7 +457,7 @@ func sessionLastLoginTime(user model.User) string {
 	return time.Now().Format(dto.TimeLayout)
 }
 
-func (s *AuthService) replaceRefreshSession(ctx context.Context, user model.User, oldSessionUUID string, newSessionUUID string, accessToken string, expiresAt time.Time) error {
+func (s *AuthService) replaceRefreshSession(ctx context.Context, user model.User, oldSessionUUID string, newSessionUUID string, accessToken string, expiresAt time.Time, meta RequestMetadata) error {
 	// Python create_new_token deletes the current access/refresh Redis keys and
 	// then creates a fresh access token, whose create_access_token call always
 	// assigns a new session_uuid. The Go compatibility store models those token
@@ -464,7 +468,7 @@ func (s *AuthService) replaceRefreshSession(ctx context.Context, user model.User
 	if err := s.clearOtherSessions(ctx, user, newSessionUUID); err != nil {
 		return err
 	}
-	return s.upsertSession(ctx, user, newSessionUUID, accessToken, expiresAt)
+	return s.upsertSession(ctx, user, newSessionUUID, accessToken, expiresAt, meta)
 }
 
 func (s *AuthService) issueAccessToken(ctx context.Context, userID int, sessionUUID string) (string, time.Time, error) {

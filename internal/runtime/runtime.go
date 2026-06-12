@@ -8,6 +8,7 @@ import (
 
 	fba "github.com/yuWorm/fba-go"
 	appmodules "github.com/yuWorm/fba-go-template/admin/internal/app"
+	adminservice "github.com/yuWorm/fba-go-template/admin/internal/app/admin/service"
 	"github.com/yuWorm/fba-go/core/command"
 	"github.com/yuWorm/fba-go/core/config"
 	"github.com/yuWorm/fba-go/core/db"
@@ -45,21 +46,38 @@ func New() (*Runtime, error) {
 
 func NewWithOptions(opts Options) (*Runtime, error) {
 	cfg := opts.Config.WithDefaults()
+	locationResolver, err := adminservice.NewIPLocationResolver(cfg.IPLocation)
+	if err != nil {
+		return nil, err
+	}
+	if locationResolver != nil {
+		cfg.Hooks.OnShutdown = append(cfg.Hooks.OnShutdown, func(context.Context) error {
+			locationResolver.Close()
+			return nil
+		})
+	}
 	newApplication := opts.NewApplication
 	if newApplication == nil {
 		newApplication = fba.NewApplication
 	}
 	application := opts.Application
-	var err error
 	if application == nil {
-		application, err = newApplication(cfg)
-		if err != nil {
-			return nil, err
+		created, appErr := newApplication(cfg)
+		if appErr != nil {
+			return nil, appErr
 		}
+		application = created
 	}
 
 	pluginContext := opts.PluginContext
 	if pluginContext == nil {
+		if locationResolver != nil {
+			if err := application.Container().Provide(func() adminservice.IPLocationResolver {
+				return locationResolver
+			}); err != nil {
+				return nil, err
+			}
+		}
 		if err := provideDatabase(application.Container(), cfg.Database, opts.OpenDatabase); err != nil {
 			return nil, err
 		}

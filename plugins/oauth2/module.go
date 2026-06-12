@@ -56,6 +56,8 @@ func (Module) Register(ctx plugin.Context) error {
 	}
 	var redisClient adminservice.RedisClient
 	_ = ctx.Container().Resolve(&redisClient)
+	var locationResolver adminservice.IPLocationResolver
+	_ = ctx.Container().Resolve(&locationResolver)
 	stateStore := service.StateStore(service.NewMemoryStateStore())
 	var injectedStateStore service.StateStore
 	if ctx.Container().Resolve(&injectedStateStore) && injectedStateStore != nil {
@@ -70,5 +72,7 @@ func (Module) Register(ctx plugin.Context) error {
 		StateStore: stateStore,
 		Settings:   settings,
 	})
-	return plugin.RegisterRoutes(ctx, oauth2api.Routes(oauth2api.NewHandler(svc)))
+	return plugin.RegisterRoutes(ctx, oauth2api.Routes(oauth2api.NewHandlerWithOptions(svc, oauth2api.HandlerOptions{
+		IPLocationResolver: locationResolver,
+	})))
 }

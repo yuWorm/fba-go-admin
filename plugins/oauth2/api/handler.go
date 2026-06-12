@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
@@ -19,14 +20,23 @@ const (
 )
 
 type Handler struct {
-	service *service.Service
+	service  *service.Service
+	location adminservice.IPLocationResolver
 }
 
 func NewHandler(svc *service.Service) Handler {
+	return NewHandlerWithOptions(svc, HandlerOptions{})
+}
+
+type HandlerOptions struct {
+	IPLocationResolver adminservice.IPLocationResolver
+}
+
+func NewHandlerWithOptions(svc *service.Service, opts HandlerOptions) Handler {
 	if svc == nil {
 		svc = service.New(service.Options{})
 	}
-	return Handler{service: svc}
+	return Handler{service: svc, location: opts.IPLocationResolver}
 }
 
 func (h Handler) GetGithubAuthURL(c fiber.Ctx) error {
@@ -54,7 +64,7 @@ func (h Handler) GoogleCallback(c fiber.Ctx) error {
 }
 
 func (h Handler) callback(c fiber.Ctx, source string) error {
-	result, err := h.service.Callback(c.RequestCtx(), source, c.Query("code"), c.Query("state"), requestMetadata(c))
+	result, err := h.service.Callback(c.RequestCtx(), source, c.Query("code"), c.Query("state"), requestMetadata(c, h.location))
 	if err != nil {
 		return err
 	}
@@ -118,11 +128,19 @@ func setRefreshCookie(c fiber.Ctx, value string) {
 	})
 }
 
-func requestMetadata(c fiber.Ctx) adminservice.RequestMetadata {
-	return adminservice.RequestMetadata{
-		IP:        c.IP(),
-		UserAgent: optionalString(c.Get("User-Agent")),
+func requestMetadata(c fiber.Ctx, resolver adminservice.IPLocationResolver) adminservice.RequestMetadata {
+	return adminservice.NewRequestMetadataWithResolver(c.RequestCtx(), clientIP(c), c.Get("User-Agent"), resolver)
+}
+
+func clientIP(c fiber.Ctx) string {
+	if real := strings.TrimSpace(c.Get("X-Real-IP")); real != "" {
+		return real
 	}
+	if forwarded := strings.TrimSpace(c.Get("X-Forwarded-For")); forwarded != "" {
+		ip, _, _ := strings.Cut(forwarded, ",")
+		return strings.TrimSpace(ip)
+	}
+	return c.IP()
 }
 
 func currentUserID(c fiber.Ctx) int {

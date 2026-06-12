@@ -52,6 +52,8 @@ func (Module) Register(ctx plugin.Context) error {
 	_ = ctx.Container().Resolve(&redisClient)
 	var onlineStore realtime.OnlineStore
 	_ = ctx.Container().Resolve(&onlineStore)
+	var locationResolver service.IPLocationResolver
+	_ = ctx.Container().Resolve(&locationResolver)
 	if err := ctx.Provide(func() repo.Repository {
 		return repository
 	}); err != nil {
@@ -63,6 +65,7 @@ func (Module) Register(ctx plugin.Context) error {
 		ConfigProvider:            deferredAdminConfigProvider{resolver: ctx.Container()},
 		Redis:                     redisClient,
 		Online:                    onlineStore,
+		IPLocationResolver:        locationResolver,
 		FileUploadBackendResolver: ctx.Container(),
 	})
 	if err := ctx.Provide(func() plugin.Authenticator {

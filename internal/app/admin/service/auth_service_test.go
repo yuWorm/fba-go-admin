@@ -74,6 +74,35 @@ func TestLoginSkipsCaptchaWhenDynamicConfigDisablesIt(t *testing.T) {
 	}
 }
 
+func TestRequestMetadataIncludesResolvedIPLocation(t *testing.T) {
+	ctx := context.Background()
+	resolver := &fakeLocationResolver{
+		location: service.IPLocation{
+			Country: stringPtr("中国"),
+			Region:  stringPtr("广东省"),
+			City:    stringPtr("深圳市"),
+		},
+	}
+
+	meta := service.NewRequestMetadataWithResolver(ctx, "203.0.113.9", "Mozilla/5.0 Chrome/124.0.0.0", resolver)
+
+	if meta.IP != "203.0.113.9" {
+		t.Fatalf("IP = %q, want client IP", meta.IP)
+	}
+	if value := derefString(meta.Country); value != "中国" {
+		t.Fatalf("Country = %q, want 中国", value)
+	}
+	if value := derefString(meta.Region); value != "广东省" {
+		t.Fatalf("Region = %q, want 广东省", value)
+	}
+	if value := derefString(meta.City); value != "深圳市" {
+		t.Fatalf("City = %q, want 深圳市", value)
+	}
+	if resolver.ip != "203.0.113.9" {
+		t.Fatalf("resolver ip = %q, want 203.0.113.9", resolver.ip)
+	}
+}
+
 func TestLoginCaptchaAndLockUseRedisWhenAvailable(t *testing.T) {
 	ctx := context.Background()
 	redisClient := newFakeAdminRedis()
@@ -367,4 +396,25 @@ func isDigitCode(value string, length int) bool {
 		}
 	}
 	return true
+}
+
+type fakeLocationResolver struct {
+	ip       string
+	location service.IPLocation
+}
+
+func (r *fakeLocationResolver) ResolveIPLocation(_ context.Context, ip string) (service.IPLocation, error) {
+	r.ip = ip
+	return r.location, nil
+}
+
+func stringPtr(value string) *string {
+	return &value
+}
+
+func derefString(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
 }

@@ -30,6 +30,7 @@ type Handler struct {
 	logs       *service.LogService
 	files      *service.FileService
 	monitors   *service.MonitorService
+	location   service.IPLocationResolver
 }
 
 type HandlerOptions struct {
@@ -37,6 +38,7 @@ type HandlerOptions struct {
 	ConfigProvider            service.AdminConfigProvider
 	Redis                     service.RedisClient
 	Online                    realtime.OnlineStore
+	IPLocationResolver        service.IPLocationResolver
 	FileUploadBackendResolver service.FileUploadBackendResolver
 }
 
@@ -76,6 +78,7 @@ func NewHandlerWithAdminOptions(repository repo.Repository, opts HandlerOptions)
 		logs:       service.NewLogService(repository),
 		files:      service.NewFileServiceWithResolver(opts.FileUploadBackendResolver),
 		monitors:   service.NewMonitorServiceWithRealtime(repository, opts.Redis, opts.Online),
+		location:   opts.IPLocationResolver,
 	}
 }
 
@@ -103,7 +106,7 @@ func (h Handler) Login(c fiber.Ctx) error {
 			return err
 		}
 	}
-	token, refresh, err := h.auth.Login(c.RequestCtx(), param, requestMetadata(c))
+	token, refresh, err := h.auth.Login(c.RequestCtx(), param, requestMetadataWithResolver(c, h.location))
 	if err != nil {
 		return err
 	}
@@ -112,7 +115,7 @@ func (h Handler) Login(c fiber.Ctx) error {
 }
 
 func (h Handler) Refresh(c fiber.Ctx) error {
-	token, refresh, err := h.auth.Refresh(c.RequestCtx(), c.Cookies(refreshCookieName))
+	token, refresh, err := h.auth.Refresh(c.RequestCtx(), c.Cookies(refreshCookieName), requestMetadataWithResolver(c, h.location))
 	if err != nil {
 		return err
 	}
@@ -129,10 +132,22 @@ func (h Handler) Logout(c fiber.Ctx) error {
 }
 
 func requestMetadata(c fiber.Ctx) service.RequestMetadata {
-	return service.RequestMetadata{
-		IP:        c.IP(),
-		UserAgent: optionalString(c.Get("User-Agent")),
+	return requestMetadataWithResolver(c, nil)
+}
+
+func requestMetadataWithResolver(c fiber.Ctx, resolver service.IPLocationResolver) service.RequestMetadata {
+	return service.NewRequestMetadataWithResolver(c.RequestCtx(), clientIP(c), c.Get("User-Agent"), resolver)
+}
+
+func clientIP(c fiber.Ctx) string {
+	if real := strings.TrimSpace(c.Get("X-Real-IP")); real != "" {
+		return real
 	}
+	if forwarded := strings.TrimSpace(c.Get("X-Forwarded-For")); forwarded != "" {
+		ip, _, _ := strings.Cut(forwarded, ",")
+		return strings.TrimSpace(ip)
+	}
+	return c.IP()
 }
 
 func optionalString(value string) *string {

@@ -48,7 +48,7 @@ func WithOperationLogging(handler Handler, apiBasePath string, routes []plugin.R
 
 func (h Handler) operationLogHandler(apiBasePath string, route plugin.Route, next fiber.Handler) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		snapshot := operationLogSnapshotFromCtx(c)
+		snapshot := h.operationLogSnapshotFromCtx(c)
 		err := next(c)
 		if shouldRecordOperationLog(apiBasePath, snapshot, route) {
 			h.recordOperationLog(c, route, snapshot, err)
@@ -61,17 +61,30 @@ type operationLogSnapshot struct {
 	Method    string
 	Path      string
 	IP        string
+	Country   *string
+	Region    *string
+	City      *string
 	UserAgent *string
+	Browser   *string
+	OS        *string
+	Device    *string
 	Args      map[string]any
 	Started   time.Time
 }
 
-func operationLogSnapshotFromCtx(c fiber.Ctx) operationLogSnapshot {
+func (h Handler) operationLogSnapshotFromCtx(c fiber.Ctx) operationLogSnapshot {
+	meta := requestMetadataWithResolver(c, h.location)
 	return operationLogSnapshot{
 		Method:    stableString(c.Method()),
 		Path:      stableString(c.Path()),
-		IP:        stableString(c.IP()),
-		UserAgent: optionalString(stableString(c.Get("User-Agent"))),
+		IP:        stableString(meta.IP),
+		Country:   meta.Country,
+		Region:    meta.Region,
+		City:      meta.City,
+		UserAgent: meta.UserAgent,
+		Browser:   meta.Browser,
+		OS:        meta.OS,
+		Device:    meta.Device,
 		Args:      operationLogArgs(c),
 		Started:   time.Now(),
 	}
@@ -126,7 +139,13 @@ func (h Handler) recordOperationLog(c fiber.Ctx, route plugin.Route, snapshot op
 		Title:       route.Summary,
 		Path:        snapshot.Path,
 		IP:          ip,
+		Country:     snapshot.Country,
+		Region:      snapshot.Region,
+		City:        snapshot.City,
 		UserAgent:   snapshot.UserAgent,
+		Browser:     snapshot.Browser,
+		OS:          snapshot.OS,
+		Device:      snapshot.Device,
 		Args:        snapshot.Args,
 		Status:      status,
 		Code:        strconv.Itoa(statusCode),

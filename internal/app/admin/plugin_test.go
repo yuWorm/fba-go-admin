@@ -547,6 +547,60 @@ func TestLoginCreatesSuccessAndFailureLogsLikePython(t *testing.T) {
 	}
 }
 
+func TestLoginMetadataPopulatesLogsAndOnlineSession(t *testing.T) {
+	app := newAdminAppWithLocationResolver(t, &fakeLocationResolver{
+		location: adminservice.IPLocation{
+			Country: stringPtr("中国"),
+			Region:  stringPtr("广东省"),
+			City:    stringPtr("深圳市"),
+		},
+	})
+	userAgent := "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+	headers := map[string]string{
+		"User-Agent":      userAgent,
+		"X-Forwarded-For": "203.0.113.9, 10.0.0.1",
+	}
+
+	resp, body := requestJSON(t, app, "DELETE", "/api/v1/logs/login/all", "")
+	assertStatusOK(t, resp)
+	assertEnvelopeNil(t, body)
+
+	resp, body = requestJSONWithHeaders(t, app, "POST", "/api/v1/auth/login", `{"username":"admin","password":"admin","uuid":"fixture-captcha","captcha":"1234"}`, headers)
+	assertStatusOK(t, resp)
+	loginData := assertEnvelopeMap(t, body)
+	sessionUUID := loginData["session_uuid"]
+
+	resp, body = requestJSON(t, app, "GET", "/api/v1/logs/login?username=admin&status=1", "")
+	assertStatusOK(t, resp)
+	page := assertEnvelopeMap(t, body)
+	items := assertSlice(t, page["items"])
+	if len(items) != 1 {
+		t.Fatalf("successful login log count = %d, want 1", len(items))
+	}
+	loginLog := assertMap(t, items[0])
+	if loginLog["ip"] != "203.0.113.9" {
+		t.Fatalf("login log ip = %v, want forwarded client IP", loginLog["ip"])
+	}
+	assertStringField(t, loginLog, "user_agent", userAgent)
+	assertStringField(t, loginLog, "os", "Windows")
+	assertStringField(t, loginLog, "browser", "Chrome")
+	assertStringField(t, loginLog, "device", "Desktop")
+	assertStringField(t, loginLog, "country", "中国")
+	assertStringField(t, loginLog, "region", "广东省")
+	assertStringField(t, loginLog, "city", "深圳市")
+
+	resp, body = requestJSON(t, app, "GET", "/api/v1/monitors/sessions?username=admin", "")
+	assertStatusOK(t, resp)
+	sessions := assertEnvelopeSlice(t, body)
+	session := findSessionByUUID(t, sessions, sessionUUID)
+	if session["ip"] != "203.0.113.9" {
+		t.Fatalf("session ip = %v, want forwarded client IP", session["ip"])
+	}
+	if session["os"] != "Windows" || session["browser"] != "Chrome" || session["device"] != "Desktop" {
+		t.Fatalf("session client fields = os:%v browser:%v device:%v, want Windows/Chrome/Desktop", session["os"], session["browser"], session["device"])
+	}
+}
+
 func TestLoginFailureLockoutMatchesPythonSecurityPolicy(t *testing.T) {
 	app := newAdminApp(t)
 
@@ -1501,10 +1555,21 @@ func TestAdminPluginAutoRecordsOperationLogsLikePython(t *testing.T) {
 	seed := adminrepo.SeedData()
 	seed.OperaLogs = nil
 	repository := adminrepo.NewMemoryRepository(seed)
-	app := newAdminRuntimeAppWithRepository(t, repository)
+	app := newAdminRuntimeAppWithRepositoryAndLocationResolver(t, repository, &fakeLocationResolver{
+		location: adminservice.IPLocation{
+			Country: stringPtr("中国"),
+			Region:  stringPtr("广东省"),
+			City:    stringPtr("深圳市"),
+		},
+	})
 	token := loginForAccessToken(t, app, "admin", "admin")
+	userAgent := "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+	headers := map[string]string{
+		"User-Agent": userAgent,
+		"X-Real-IP":  "198.51.100.7",
+	}
 
-	resp, body := requestJSONAuth(t, app, "POST", "/api/v1/sys/users", `{"username":"opera_capture","password":"Passw0rd1","nickname":"Opera Capture","email":null,"phone":null,"dept_id":1,"roles":[1]}`, token)
+	resp, body := requestJSONAuthWithHeaders(t, app, "POST", "/api/v1/sys/users", `{"username":"opera_capture","password":"Passw0rd1","nickname":"Opera Capture","email":null,"phone":null,"dept_id":1,"roles":[1]}`, token, headers)
 	assertStatusOK(t, resp)
 	assertEnvelopeMap(t, body)
 
@@ -1526,6 +1591,16 @@ func TestAdminPluginAutoRecordsOperationLogsLikePython(t *testing.T) {
 	if createdLog["username"] != "admin" || createdLog["title"] != "Create user" || createdLog["code"] != "200" {
 		t.Fatalf("created operation log = %v, want admin Create user 200", createdLog)
 	}
+	if createdLog["ip"] != "198.51.100.7" {
+		t.Fatalf("operation log ip = %v, want real client IP", createdLog["ip"])
+	}
+	assertStringField(t, createdLog, "user_agent", userAgent)
+	assertStringField(t, createdLog, "os", "Windows")
+	assertStringField(t, createdLog, "browser", "Chrome")
+	assertStringField(t, createdLog, "device", "Desktop")
+	assertStringField(t, createdLog, "country", "中国")
+	assertStringField(t, createdLog, "region", "广东省")
+	assertStringField(t, createdLog, "city", "深圳市")
 	args := assertMap(t, createdLog["args"])
 	bodyArgs := assertMap(t, args["body"])
 	if bodyArgs["password"] != "******" {
@@ -2520,6 +2595,26 @@ func newAdminAppWithRedis(t *testing.T, redisClient adminservice.RedisClient) *f
 	return app
 }
 
+func newAdminAppWithLocationResolver(t *testing.T, resolver adminservice.IPLocationResolver) *fiber.App {
+	t.Helper()
+	app := fiber.New(fiber.Config{ErrorHandler: middleware.ErrorHandler})
+	container := di.New()
+	if err := container.Provide(func() adminservice.IPLocationResolver {
+		return resolver
+	}); err != nil {
+		t.Fatalf("Provide(IPLocationResolver) error = %v", err)
+	}
+	ctx := plugin.NewContext(plugin.ContextOptions{
+		Container: container,
+		APIGroup:  app.Group("/api/v1"),
+	})
+	if err := admin.FBAPlugin().Register(ctx); err != nil {
+		t.Fatalf("Register() error = %v", err)
+	}
+	registerRoutes(ctx.APIGroup(), ctx.Routes())
+	return app
+}
+
 func newAdminAppWithSeed(t *testing.T, seed adminmodel.Seed) *fiber.App {
 	t.Helper()
 	return newAdminAppWithRepository(t, adminrepo.NewMemoryRepository(seed))
@@ -2699,12 +2794,24 @@ func fakeRedisValueString(value any) string {
 
 func newAdminRuntimeAppWithRepository(t *testing.T, repository adminrepo.Repository) *fiber.App {
 	t.Helper()
+	return newAdminRuntimeAppWithRepositoryAndLocationResolver(t, repository, nil)
+}
+
+func newAdminRuntimeAppWithRepositoryAndLocationResolver(t *testing.T, repository adminrepo.Repository, resolver adminservice.IPLocationResolver) *fiber.App {
+	t.Helper()
 	app := fiber.New(fiber.Config{ErrorHandler: middleware.ErrorHandler})
 	container := di.New()
 	if err := container.Provide(func() adminrepo.Repository {
 		return repository
 	}); err != nil {
 		t.Fatalf("Provide(repository) error = %v", err)
+	}
+	if resolver != nil {
+		if err := container.Provide(func() adminservice.IPLocationResolver {
+			return resolver
+		}); err != nil {
+			t.Fatalf("Provide(IPLocationResolver) error = %v", err)
+		}
 	}
 	ctx := plugin.NewContext(plugin.ContextOptions{
 		Container: container,
@@ -2719,6 +2826,11 @@ func newAdminRuntimeAppWithRepository(t *testing.T, repository adminrepo.Reposit
 
 func requestJSON(t *testing.T, app *fiber.App, method string, path string, body string) (*http.Response, map[string]any) {
 	t.Helper()
+	return requestJSONWithHeaders(t, app, method, path, body, nil)
+}
+
+func requestJSONWithHeaders(t *testing.T, app *fiber.App, method string, path string, body string, headers map[string]string) (*http.Response, map[string]any) {
+	t.Helper()
 	var reqBody io.Reader
 	if body != "" {
 		reqBody = strings.NewReader(body)
@@ -2726,6 +2838,9 @@ func requestJSON(t *testing.T, app *fiber.App, method string, path string, body 
 	req := httptest.NewRequest(method, path, reqBody)
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	for key, value := range headers {
+		req.Header.Set(key, value)
 	}
 	resp, err := app.Test(req)
 	if err != nil {
@@ -2741,30 +2856,22 @@ func requestJSON(t *testing.T, app *fiber.App, method string, path string, body 
 
 func requestJSONAuth(t *testing.T, app *fiber.App, method string, path string, body string, token string) (*http.Response, map[string]any) {
 	t.Helper()
-	return requestJSONWithAuthorization(t, app, method, path, body, "Bearer "+token)
+	return requestJSONAuthWithHeaders(t, app, method, path, body, token, nil)
+}
+
+func requestJSONAuthWithHeaders(t *testing.T, app *fiber.App, method string, path string, body string, token string, headers map[string]string) (*http.Response, map[string]any) {
+	t.Helper()
+	requestHeaders := make(map[string]string, len(headers)+1)
+	for key, value := range headers {
+		requestHeaders[key] = value
+	}
+	requestHeaders["Authorization"] = "Bearer " + token
+	return requestJSONWithHeaders(t, app, method, path, body, requestHeaders)
 }
 
 func requestJSONWithAuthorization(t *testing.T, app *fiber.App, method string, path string, body string, authorization string) (*http.Response, map[string]any) {
 	t.Helper()
-	var reqBody io.Reader
-	if body != "" {
-		reqBody = strings.NewReader(body)
-	}
-	req := httptest.NewRequest(method, path, reqBody)
-	if body != "" {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	req.Header.Set("Authorization", authorization)
-	resp, err := app.Test(req)
-	if err != nil {
-		t.Fatalf("%s %s error = %v", method, path, err)
-	}
-	defer resp.Body.Close()
-	var decoded map[string]any
-	if err := json.NewDecoder(resp.Body).Decode(&decoded); err != nil {
-		t.Fatalf("decode %s %s response: %v", method, path, err)
-	}
-	return resp, decoded
+	return requestJSONWithHeaders(t, app, method, path, body, map[string]string{"Authorization": authorization})
 }
 
 func requestRaw(t *testing.T, app *fiber.App, method string, path string, body string) (*http.Response, string) {
@@ -3152,6 +3259,38 @@ func assertStringSliceContains(t *testing.T, items []any, want string) {
 		}
 	}
 	t.Fatalf("string %q not found in %v", want, items)
+}
+
+func assertStringField(t *testing.T, item map[string]any, key string, want string) {
+	t.Helper()
+	got, ok := item[key].(string)
+	if !ok || got != want {
+		t.Fatalf("%s = %v (%T), want %q", key, item[key], item[key], want)
+	}
+}
+
+func findSessionByUUID(t *testing.T, items []any, sessionUUID any) map[string]any {
+	t.Helper()
+	for _, raw := range items {
+		item := assertMap(t, raw)
+		if item["session_uuid"] == sessionUUID {
+			return item
+		}
+	}
+	t.Fatalf("session_uuid %v not found in %v", sessionUUID, items)
+	return nil
+}
+
+type fakeLocationResolver struct {
+	location adminservice.IPLocation
+}
+
+func (r *fakeLocationResolver) ResolveIPLocation(context.Context, string) (adminservice.IPLocation, error) {
+	return r.location, nil
+}
+
+func stringPtr(value string) *string {
+	return &value
 }
 
 func findPluginByName(t *testing.T, items []any, name string) any {
