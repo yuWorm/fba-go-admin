@@ -5,22 +5,22 @@ values
 (53, '修改', 'EditConfig', null, 0, null, 2, null, 'sys:config:edit', 1, 0, 1, '', null, 51, '2025-06-26 20:29:06', null),
 (54, '删除', 'DeleteConfig', null, 0, null, 2, null, 'sys:config:del', 1, 0, 1, '', null, 51, '2025-06-26 20:29:06', null);
 
-insert into sys_config (id, name, type, "key", value, is_frontend, remark, created_time, updated_time)
+insert into sys_config (id, name, type, "key", value, is_frontend, remark, deleted, created_time, updated_time)
 values
-(1, '状态', 'EMAIL', 'EMAIL_CONFIG_STATUS', '1', false, null, '2025-06-26 20:29:06', null),
-(2, '服务器地址', 'EMAIL', 'EMAIL_HOST', 'smtp.qq.com', false, null, '2025-06-26 20:29:06', null),
-(3, '服务器端口', 'EMAIL', 'EMAIL_PORT', '465', false, null, '2025-06-26 20:29:06', null),
-(4, '邮箱账号', 'EMAIL', 'EMAIL_USERNAME', 'fba@qq.com', false, null, '2025-06-26 20:29:06', null),
-(5, '邮箱密码', 'EMAIL', 'EMAIL_PASSWORD', '', false, null, '2025-06-26 20:29:06', null),
-(6, 'SSL 加密', 'EMAIL', 'EMAIL_SSL', 'true', false, null, '2025-06-26 20:29:06', null),
-(7, '状态', 'USER_SECURITY', 'USER_SECURITY_CONFIG_STATUS', '1', false, null, '2025-06-26 20:29:06', null),
-(8, '密码错误锁定阈值', 'USER_SECURITY', 'USER_LOCK_THRESHOLD', '5', false, '0 表示禁用锁定', '2025-06-26 20:29:06', null),
-(9, '密码错误锁定时长（秒）', 'USER_SECURITY', 'USER_LOCK_SECONDS', '300', false, null, '2025-06-26 20:29:06', null),
-(10, '密码有效期（天）', 'USER_SECURITY', 'USER_PASSWORD_EXPIRY_DAYS', '365', false, '0 表示永不过期', '2025-06-26 20:29:06', null),
-(11, '密码到期提醒（天）', 'USER_SECURITY', 'USER_PASSWORD_REMINDER_DAYS', '7', false, '0 表示不提醒', '2025-06-26 20:29:06', null),
-(12, '密码历史检查次数', 'USER_SECURITY', 'USER_PASSWORD_HISTORY_CHECK_COUNT', '3', false, null, '2025-06-26 20:29:06', null),
-(13, '密码最小长度', 'USER_SECURITY', 'USER_PASSWORD_MIN_LENGTH', '6', false, null, '2025-06-26 20:29:06', null),
-(14, '密码最大长度', 'USER_SECURITY', 'USER_PASSWORD_MAX_LENGTH', '32', false, null, '2025-06-26 20:29:06', null),
-(15, '密码必须包含特殊字符', 'USER_SECURITY', 'USER_PASSWORD_REQUIRE_SPECIAL_CHAR', 'false', false, null, '2025-06-26 20:29:06', null),
-(16, '状态', 'LOGIN', 'LOGIN_CONFIG_STATUS', '1', false, null, '2025-06-26 20:29:06', null),
-(17, '验证码开关', 'LOGIN', 'LOGIN_CAPTCHA_ENABLED', 'true', false, null, '2025-06-26 20:29:06', null);
+(1, '状态', 'EMAIL', 'EMAIL_CONFIG_STATUS', '1', false, null, 0, '2025-06-26 20:29:06', null),
+(2, '服务器地址', 'EMAIL', 'EMAIL_HOST', 'smtp.qq.com', false, null, 0, '2025-06-26 20:29:06', null),
+(3, '服务器端口', 'EMAIL', 'EMAIL_PORT', '465', false, null, 0, '2025-06-26 20:29:06', null),
+(4, '邮箱账号', 'EMAIL', 'EMAIL_USERNAME', 'fba@qq.com', false, null, 0, '2025-06-26 20:29:06', null),
+(5, '邮箱密码', 'EMAIL', 'EMAIL_PASSWORD', '', false, null, 0, '2025-06-26 20:29:06', null),
+(6, 'SSL 加密', 'EMAIL', 'EMAIL_SSL', 'true', false, null, 0, '2025-06-26 20:29:06', null),
+(7, '状态', 'USER_SECURITY', 'USER_SECURITY_CONFIG_STATUS', '1', false, null, 0, '2025-06-26 20:29:06', null),
+(8, '密码错误锁定阈值', 'USER_SECURITY', 'USER_LOCK_THRESHOLD', '5', false, '0 表示禁用锁定', 0, '2025-06-26 20:29:06', null),
+(9, '密码错误锁定时长（秒）', 'USER_SECURITY', 'USER_LOCK_SECONDS', '300', false, null, 0, '2025-06-26 20:29:06', null),
+(10, '密码有效期（天）', 'USER_SECURITY', 'USER_PASSWORD_EXPIRY_DAYS', '365', false, '0 表示永不过期', 0, '2025-06-26 20:29:06', null),
+(11, '密码到期提醒（天）', 'USER_SECURITY', 'USER_PASSWORD_REMINDER_DAYS', '7', false, '0 表示不提醒', 0, '2025-06-26 20:29:06', null),
+(12, '密码历史检查次数', 'USER_SECURITY', 'USER_PASSWORD_HISTORY_CHECK_COUNT', '3', false, null, 0, '2025-06-26 20:29:06', null),
+(13, '密码最小长度', 'USER_SECURITY', 'USER_PASSWORD_MIN_LENGTH', '6', false, null, 0, '2025-06-26 20:29:06', null),
+(14, '密码最大长度', 'USER_SECURITY', 'USER_PASSWORD_MAX_LENGTH', '32', false, null, 0, '2025-06-26 20:29:06', null),
+(15, '密码必须包含特殊字符', 'USER_SECURITY', 'USER_PASSWORD_REQUIRE_SPECIAL_CHAR', 'false', false, null, 0, '2025-06-26 20:29:06', null),
+(16, '状态', 'LOGIN', 'LOGIN_CONFIG_STATUS', '1', false, null, 0, '2025-06-26 20:29:06', null),
+(17, '验证码开关', 'LOGIN', 'LOGIN_CAPTCHA_ENABLED', 'true', false, null, 0, '2025-06-26 20:29:06', null);

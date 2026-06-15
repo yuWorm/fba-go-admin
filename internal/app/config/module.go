@@ -44,6 +44,9 @@ func (Module) Register(ctx plugin.Context) error {
 			if err := ctx.Migration(configmigration.InitialData(provider)); err != nil {
 				return err
 			}
+			if err := ctx.Migration(configmigration.FixDeletedDefaults(provider)); err != nil {
+				return err
+			}
 		}
 	}
 

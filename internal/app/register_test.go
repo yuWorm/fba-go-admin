@@ -52,8 +52,8 @@ func TestDefaultModuleMigrationsSeedSQLInitialData(t *testing.T) {
 	}
 
 	migrations := ctx.Migrations()
-	if len(migrations) != 16 {
-		t.Fatalf("migration count = %d, want 16", len(migrations))
+	if len(migrations) != 17 {
+		t.Fatalf("migration count = %d, want 17", len(migrations))
 	}
 	for _, migration := range migrations {
 		if err := migration.Up(context.Background()); err != nil {
@@ -64,6 +64,7 @@ func TestDefaultModuleMigrationsSeedSQLInitialData(t *testing.T) {
 	assertTableCount(t, provider, "sys_user", "username = 'admin'", 1)
 	assertTableCount(t, provider, "sys_menu", "name in ('System', 'PluginConfig', 'PluginDict', 'PluginNotice', 'AddScheduler')", 5)
 	assertTableCount(t, provider, "sys_config", "key = 'LOGIN_CAPTCHA_ENABLED'", 1)
+	assertTableCount(t, provider, "sys_config", "deleted = 0 and type = 'USER_SECURITY'", 9)
 	assertTableCount(t, provider, "sys_dict_type", "code = 'sys_status'", 1)
 	assertTableCount(t, provider, "sys_dict_data", "type_code = 'task_period_type'", 5)
 	assertTableCount(t, provider, "sys_notice", "title = 'hahahahahaahahaha'", 1)

@@ -10,7 +10,7 @@ type Config struct {
 	Value       string     `gorm:"column:value;type:text"`
 	IsFrontend  bool       `gorm:"column:is_frontend"`
 	Remark      *string    `gorm:"column:remark;type:text"`
-	Deleted     int        `gorm:"column:deleted;uniqueIndex:uk_sys_config_key_deleted"`
+	Deleted     int        `gorm:"column:deleted;not null;default:0;uniqueIndex:uk_sys_config_key_deleted"`
 	CreatedTime time.Time  `gorm:"column:created_time;autoCreateTime"`
 	UpdatedTime *time.Time `gorm:"column:updated_time;autoUpdateTime"`
 	DeletedTime *time.Time `gorm:"column:deleted_time;index"`

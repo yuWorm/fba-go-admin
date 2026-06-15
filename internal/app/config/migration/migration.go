@@ -19,6 +19,15 @@ var postgresqlInitialDataSQL string
 //go:embed sql/sqlite/0002_initial_data.sql
 var sqliteInitialDataSQL string
 
+//go:embed sql/mysql/0003_fix_deleted_defaults.sql
+var mysqlFixDeletedDefaultsSQL string
+
+//go:embed sql/postgresql/0003_fix_deleted_defaults.sql
+var postgresqlFixDeletedDefaultsSQL string
+
+//go:embed sql/sqlite/0003_fix_deleted_defaults.sql
+var sqliteFixDeletedDefaultsSQL string
+
 func AutoMigrate(provider db.Provider) coremigration.Migration {
 	return coremigration.Migration{
 		Scope:    "plugin:config",
@@ -41,6 +50,20 @@ func InitialData(provider db.Provider) coremigration.Migration {
 			MySQL:      mysqlInitialDataSQL,
 			PostgreSQL: postgresqlInitialDataSQL,
 			SQLite:     sqliteInitialDataSQL,
+		},
+	})
+}
+
+func FixDeletedDefaults(provider db.Provider) coremigration.Migration {
+	return appmigration.SQLMigration(provider, appmigration.SQLMigrationOptions{
+		Scope:    "plugin:config",
+		Version:  "0003",
+		Name:     "config deleted defaults",
+		Checksum: "sql:fix-deleted-defaults:config:0003",
+		Scripts: appmigration.SQLScripts{
+			MySQL:      mysqlFixDeletedDefaultsSQL,
+			PostgreSQL: postgresqlFixDeletedDefaultsSQL,
+			SQLite:     sqliteFixDeletedDefaultsSQL,
 		},
 	})
 }

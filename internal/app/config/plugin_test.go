@@ -73,14 +73,17 @@ func TestConfigPluginRegistersMigrationAndAdminProvider(t *testing.T) {
 		t.Fatalf("Register() error = %v", err)
 	}
 
-	if len(ctx.Migrations()) != 2 {
-		t.Fatalf("migrations = %d, want 2", len(ctx.Migrations()))
+	if len(ctx.Migrations()) != 3 {
+		t.Fatalf("migrations = %d, want 3", len(ctx.Migrations()))
 	}
 	if ctx.Migrations()[0].Scope != "plugin:config" {
 		t.Fatalf("migration scope = %q, want plugin:config", ctx.Migrations()[0].Scope)
 	}
 	if ctx.Migrations()[1].Version != "0002" {
 		t.Fatalf("init migration version = %q, want 0002", ctx.Migrations()[1].Version)
+	}
+	if ctx.Migrations()[2].Version != "0003" {
+		t.Fatalf("fix migration version = %q, want 0003", ctx.Migrations()[2].Version)
 	}
 	var provider adminservice.AdminConfigProvider
 	if !ctx.Container().Resolve(&provider) {
