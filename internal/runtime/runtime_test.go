@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/glebarez/sqlite"
 	"github.com/gofiber/fiber/v3"
 	fba "github.com/yuWorm/fba-go"
 	adminruntime "github.com/yuWorm/fba-go-template/admin/internal/runtime"
@@ -14,7 +15,6 @@ import (
 	"github.com/yuWorm/fba-go/core/di"
 	"github.com/yuWorm/fba-go/core/migration"
 	"github.com/yuWorm/fba-go/core/plugin"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 

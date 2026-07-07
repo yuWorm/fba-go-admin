@@ -6,13 +6,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/glebarez/sqlite"
 	"github.com/yuWorm/fba-go-template/admin/internal/app/admin/dto"
 	adminmigration "github.com/yuWorm/fba-go-template/admin/internal/app/admin/migration"
 	"github.com/yuWorm/fba-go-template/admin/internal/app/admin/model"
 	"github.com/yuWorm/fba-go-template/admin/internal/app/admin/repo"
 	"github.com/yuWorm/fba-go/core/db"
 	"gorm.io/driver/mysql"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )

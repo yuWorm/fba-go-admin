@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/glebarez/sqlite"
 	"github.com/hibiken/asynq"
 	adminservice "github.com/yuWorm/fba-go-template/admin/internal/app/admin/service"
 	uploadfile "github.com/yuWorm/fba-go-template/admin/plugins/uploadfile"
@@ -20,7 +21,6 @@ import (
 	"github.com/yuWorm/fba-go/core/di"
 	"github.com/yuWorm/fba-go/core/plugin"
 	coretask "github.com/yuWorm/fba-go/core/task"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
