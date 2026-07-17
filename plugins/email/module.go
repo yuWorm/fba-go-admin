@@ -1,8 +1,8 @@
 package email
 
 import (
-	emailapi "github.com/yuWorm/fba-go-template/admin/plugins/email/api"
-	"github.com/yuWorm/fba-go-template/admin/plugins/email/service"
+	emailapi "github.com/yuWorm/fba-go-admin/plugins/email/api"
+	"github.com/yuWorm/fba-go-admin/plugins/email/service"
 	"github.com/yuWorm/fba-go/core/plugin"
 )
 

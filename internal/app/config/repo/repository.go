@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/yuWorm/fba-go-template/admin/internal/app/config/dto"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/config/model"
+	"github.com/yuWorm/fba-go-admin/internal/app/config/dto"
+	"github.com/yuWorm/fba-go-admin/internal/app/config/model"
 )
 
 var ErrNotFound = errors.New("not found")

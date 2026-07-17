@@ -5,8 +5,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/yuWorm/fba-go-template/admin/plugins/task/dto"
-	"github.com/yuWorm/fba-go-template/admin/plugins/task/model"
+	"github.com/yuWorm/fba-go-admin/plugins/task/dto"
+	"github.com/yuWorm/fba-go-admin/plugins/task/model"
 )
 
 type MemoryRepository struct {

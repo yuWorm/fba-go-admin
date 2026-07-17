@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/glebarez/sqlite"
-	configmigration "github.com/yuWorm/fba-go-template/admin/internal/app/config/migration"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/config/model"
+	configmigration "github.com/yuWorm/fba-go-admin/internal/app/config/migration"
+	"github.com/yuWorm/fba-go-admin/internal/app/config/model"
 	"github.com/yuWorm/fba-go/core/db"
 	"gorm.io/gorm"
 )

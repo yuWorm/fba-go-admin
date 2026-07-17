@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/yuWorm/fba-go-template/admin/plugins/uploadfile/model"
-	"github.com/yuWorm/fba-go-template/admin/plugins/uploadfile/repo"
+	"github.com/yuWorm/fba-go-admin/plugins/uploadfile/model"
+	"github.com/yuWorm/fba-go-admin/plugins/uploadfile/repo"
 )
 
 const defaultEnvFile = ".env"

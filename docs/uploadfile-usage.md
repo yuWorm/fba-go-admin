@@ -76,7 +76,7 @@ import (
 	"context"
 	"strings"
 
-	adminservice "github.com/yuWorm/fba-go-template/admin/internal/app/admin/service"
+	adminservice "github.com/yuWorm/fba-go-admin/internal/app/admin/service"
 )
 
 type Service struct {
@@ -122,10 +122,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yuWorm/fba-go-template/admin/plugins/uploadfile/model"
-	"github.com/yuWorm/fba-go-template/admin/plugins/uploadfile/repo"
-	"github.com/yuWorm/fba-go-template/admin/plugins/uploadfile/service"
-	"github.com/yuWorm/fba-go-template/admin/plugins/uploadfile/storage"
+	"github.com/yuWorm/fba-go-admin/plugins/uploadfile/model"
+	"github.com/yuWorm/fba-go-admin/plugins/uploadfile/repo"
+	"github.com/yuWorm/fba-go-admin/plugins/uploadfile/service"
+	"github.com/yuWorm/fba-go-admin/plugins/uploadfile/storage"
 )
 
 func example() error {

@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/yuWorm/fba-go-template/admin/plugins/task/dto"
-	"github.com/yuWorm/fba-go-template/admin/plugins/task/repo"
-	"github.com/yuWorm/fba-go-template/admin/plugins/task/service"
+	"github.com/yuWorm/fba-go-admin/plugins/task/dto"
+	"github.com/yuWorm/fba-go-admin/plugins/task/repo"
+	"github.com/yuWorm/fba-go-admin/plugins/task/service"
 	"github.com/yuWorm/fba-go/core/realtime"
 	coretask "github.com/yuWorm/fba-go/core/task"
 )

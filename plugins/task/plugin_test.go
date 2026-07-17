@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
-	task "github.com/yuWorm/fba-go-template/admin/plugins/task"
+	task "github.com/yuWorm/fba-go-admin/plugins/task"
 	"github.com/yuWorm/fba-go/core/command"
 	"github.com/yuWorm/fba-go/core/config"
 	"github.com/yuWorm/fba-go/core/db"

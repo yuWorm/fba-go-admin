@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yuWorm/fba-go-template/admin/plugins/uploadfile/dto"
-	"github.com/yuWorm/fba-go-template/admin/plugins/uploadfile/model"
-	"github.com/yuWorm/fba-go-template/admin/plugins/uploadfile/repo"
-	"github.com/yuWorm/fba-go-template/admin/plugins/uploadfile/storage"
+	"github.com/yuWorm/fba-go-admin/plugins/uploadfile/dto"
+	"github.com/yuWorm/fba-go-admin/plugins/uploadfile/model"
+	"github.com/yuWorm/fba-go-admin/plugins/uploadfile/repo"
+	"github.com/yuWorm/fba-go-admin/plugins/uploadfile/storage"
 	"github.com/yuWorm/fba-go/core/pagination"
 )
 

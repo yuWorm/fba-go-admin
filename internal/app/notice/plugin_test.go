@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
-	notice "github.com/yuWorm/fba-go-template/admin/internal/app/notice"
+	notice "github.com/yuWorm/fba-go-admin/internal/app/notice"
 	"github.com/yuWorm/fba-go/core/db"
 	"github.com/yuWorm/fba-go/core/di"
 	"github.com/yuWorm/fba-go/core/middleware"

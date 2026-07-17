@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/yuWorm/fba-go-template/admin/internal/app/admin/dto"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/admin/model"
+	"github.com/yuWorm/fba-go-admin/internal/app/admin/dto"
+	"github.com/yuWorm/fba-go-admin/internal/app/admin/model"
 	"github.com/yuWorm/fba-go/core/db"
 	"gorm.io/gorm"
 )

@@ -14,9 +14,9 @@ import (
 
 	"github.com/mojocn/base64Captcha"
 	"github.com/redis/go-redis/v9"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/admin/dto"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/admin/model"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/admin/repo"
+	"github.com/yuWorm/fba-go-admin/internal/app/admin/dto"
+	"github.com/yuWorm/fba-go-admin/internal/app/admin/model"
+	"github.com/yuWorm/fba-go-admin/internal/app/admin/repo"
 	coreauth "github.com/yuWorm/fba-go/core/auth"
 	"github.com/yuWorm/fba-go/core/config"
 	fbaerrors "github.com/yuWorm/fba-go/core/errors"

@@ -1,4 +1,5 @@
 GO ?= go
+FBAGO ?= fbago
 APP ?= fba-admin-api
 BIN_DIR ?= bin
 GOCACHE_DIR ?= .cache/go-build
@@ -8,6 +9,14 @@ L ?=
 MODFLAGS := $(if $(L),-modfile=go.local.mod,)
 
 GOENV := GOWORK=off GOCACHE=$(CURDIR)/$(GOCACHE_DIR)
+
+.PHONY: generate
+generate:
+	$(FBAGO) plugin sync
+
+.PHONY: check-generated
+check-generated:
+	$(FBAGO) plugin sync --check
 
 .PHONY: tidy
 tidy:

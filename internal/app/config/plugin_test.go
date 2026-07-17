@@ -10,9 +10,9 @@ import (
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
-	adminservice "github.com/yuWorm/fba-go-template/admin/internal/app/admin/service"
-	configplugin "github.com/yuWorm/fba-go-template/admin/internal/app/config"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/config/repo"
+	adminservice "github.com/yuWorm/fba-go-admin/internal/app/admin/service"
+	configplugin "github.com/yuWorm/fba-go-admin/internal/app/config"
+	"github.com/yuWorm/fba-go-admin/internal/app/config/repo"
 	"github.com/yuWorm/fba-go/core/db"
 	"github.com/yuWorm/fba-go/core/di"
 	"github.com/yuWorm/fba-go/core/middleware"

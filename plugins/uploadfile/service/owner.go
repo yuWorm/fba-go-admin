@@ -3,7 +3,7 @@ package service
 import (
 	"strconv"
 
-	"github.com/yuWorm/fba-go-template/admin/plugins/uploadfile/model"
+	"github.com/yuWorm/fba-go-admin/plugins/uploadfile/model"
 )
 
 const ownerTypeUser = "user"

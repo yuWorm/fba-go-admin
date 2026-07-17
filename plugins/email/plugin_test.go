@@ -12,8 +12,8 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/redis/go-redis/v9"
-	emailplugin "github.com/yuWorm/fba-go-template/admin/plugins/email"
-	"github.com/yuWorm/fba-go-template/admin/plugins/email/service"
+	emailplugin "github.com/yuWorm/fba-go-admin/plugins/email"
+	"github.com/yuWorm/fba-go-admin/plugins/email/service"
 	"github.com/yuWorm/fba-go/core/di"
 	"github.com/yuWorm/fba-go/core/middleware"
 	"github.com/yuWorm/fba-go/core/plugin"

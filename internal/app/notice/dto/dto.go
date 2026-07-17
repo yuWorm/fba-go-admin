@@ -3,7 +3,7 @@ package dto
 import (
 	"time"
 
-	"github.com/yuWorm/fba-go-template/admin/internal/app/notice/model"
+	"github.com/yuWorm/fba-go-admin/internal/app/notice/model"
 )
 
 const TimeLayout = "2006-01-02 15:04:05"

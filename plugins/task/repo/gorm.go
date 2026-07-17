@@ -3,8 +3,8 @@ package repo
 import (
 	"context"
 
-	"github.com/yuWorm/fba-go-template/admin/plugins/task/dto"
-	"github.com/yuWorm/fba-go-template/admin/plugins/task/model"
+	"github.com/yuWorm/fba-go-admin/plugins/task/dto"
+	"github.com/yuWorm/fba-go-admin/plugins/task/model"
 	"github.com/yuWorm/fba-go/core/db"
 	"gorm.io/gorm"
 )

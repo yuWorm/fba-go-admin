@@ -8,11 +8,11 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	admindto "github.com/yuWorm/fba-go-template/admin/internal/app/admin/dto"
-	adminmodel "github.com/yuWorm/fba-go-template/admin/internal/app/admin/model"
-	adminrepo "github.com/yuWorm/fba-go-template/admin/internal/app/admin/repo"
-	adminservice "github.com/yuWorm/fba-go-template/admin/internal/app/admin/service"
-	"github.com/yuWorm/fba-go-template/admin/plugins/oauth2/repo"
+	admindto "github.com/yuWorm/fba-go-admin/internal/app/admin/dto"
+	adminmodel "github.com/yuWorm/fba-go-admin/internal/app/admin/model"
+	adminrepo "github.com/yuWorm/fba-go-admin/internal/app/admin/repo"
+	adminservice "github.com/yuWorm/fba-go-admin/internal/app/admin/service"
+	"github.com/yuWorm/fba-go-admin/plugins/oauth2/repo"
 	fbaerrors "github.com/yuWorm/fba-go/core/errors"
 )
 

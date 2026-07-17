@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/yuWorm/fba-go-template/admin/internal/app/admin/repo"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/admin/service"
+	"github.com/yuWorm/fba-go-admin/internal/app/admin/repo"
+	"github.com/yuWorm/fba-go-admin/internal/app/admin/service"
 	"github.com/yuWorm/fba-go/core/realtime"
 )
 

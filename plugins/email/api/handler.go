@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/gofiber/fiber/v3"
-	"github.com/yuWorm/fba-go-template/admin/plugins/email/service"
+	"github.com/yuWorm/fba-go-admin/plugins/email/service"
 	"github.com/yuWorm/fba-go/core/response"
 )
 

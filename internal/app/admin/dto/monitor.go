@@ -1,6 +1,6 @@
 package dto
 
-import "github.com/yuWorm/fba-go-template/admin/internal/app/admin/model"
+import "github.com/yuWorm/fba-go-admin/internal/app/admin/model"
 
 type CPUInfo struct {
 	PhysicalNum int     `json:"physical_num"`

@@ -3,8 +3,8 @@ package migration
 import (
 	"context"
 
-	"github.com/yuWorm/fba-go-template/admin/plugins/uploadfile/model"
-	"github.com/yuWorm/fba-go-template/admin/plugins/uploadfile/repo"
+	"github.com/yuWorm/fba-go-admin/plugins/uploadfile/model"
+	"github.com/yuWorm/fba-go-admin/plugins/uploadfile/repo"
 	"github.com/yuWorm/fba-go/core/db"
 	coremigration "github.com/yuWorm/fba-go/core/migration"
 	"gorm.io/gorm/clause"

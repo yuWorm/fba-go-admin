@@ -3,8 +3,8 @@ package repo
 import (
 	"context"
 
-	"github.com/yuWorm/fba-go-template/admin/internal/app/dict/dto"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/dict/model"
+	"github.com/yuWorm/fba-go-admin/internal/app/dict/dto"
+	"github.com/yuWorm/fba-go-admin/internal/app/dict/model"
 )
 
 type DictTypeFilter struct {

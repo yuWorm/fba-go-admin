@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/yuWorm/fba-go-template/admin/plugins/oauth2/model"
+	"github.com/yuWorm/fba-go-admin/plugins/oauth2/model"
 )
 
 var ErrNotFound = errors.New("not found")

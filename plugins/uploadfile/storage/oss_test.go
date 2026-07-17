@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss"
-	"github.com/yuWorm/fba-go-template/admin/plugins/uploadfile/storage"
+	"github.com/yuWorm/fba-go-admin/plugins/uploadfile/storage"
 )
 
 func TestOSSBackendPutOpenDeleteAndPublicURL(t *testing.T) {

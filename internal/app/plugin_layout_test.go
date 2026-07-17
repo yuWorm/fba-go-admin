@@ -3,10 +3,10 @@ package app_test
 import (
 	"testing"
 
-	emailplugin "github.com/yuWorm/fba-go-template/admin/plugins/email"
-	oauth2plugin "github.com/yuWorm/fba-go-template/admin/plugins/oauth2"
-	taskplugin "github.com/yuWorm/fba-go-template/admin/plugins/task"
-	uploadfileplugin "github.com/yuWorm/fba-go-template/admin/plugins/uploadfile"
+	emailplugin "github.com/yuWorm/fba-go-admin/plugins/email"
+	oauth2plugin "github.com/yuWorm/fba-go-admin/plugins/oauth2"
+	taskplugin "github.com/yuWorm/fba-go-admin/plugins/task"
+	uploadfileplugin "github.com/yuWorm/fba-go-admin/plugins/uploadfile"
 )
 
 func TestReferencePluginsLiveUnderTemplatePlugins(t *testing.T) {

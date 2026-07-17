@@ -9,7 +9,7 @@ import (
 	"github.com/glebarez/sqlite"
 	"github.com/gofiber/fiber/v3"
 	fba "github.com/yuWorm/fba-go"
-	adminruntime "github.com/yuWorm/fba-go-template/admin/internal/runtime"
+	adminruntime "github.com/yuWorm/fba-go-admin/internal/runtime"
 	"github.com/yuWorm/fba-go/core/config"
 	"github.com/yuWorm/fba-go/core/db"
 	"github.com/yuWorm/fba-go/core/di"
@@ -129,6 +129,49 @@ func TestRuntimeProvidesDatabaseBeforeRegisteringModules(t *testing.T) {
 	if !module.sawDBProvider {
 		t.Fatal("module did not see db.Provider during registration")
 	}
+}
+
+func TestRuntimeConfiguresProjectProvidersBeforeRegisteringModules(t *testing.T) {
+	app := newFakeApplication()
+	module := &configuredModule{}
+
+	_, err := adminruntime.NewWithOptions(adminruntime.Options{
+		Config:      fba.Options{},
+		Application: app,
+		Configure: func(container *di.Container) error {
+			return container.Provide(func() configuredProvider {
+				return configuredProvider{Value: "project"}
+			})
+		},
+		Register: func(registry *plugin.Registry) error {
+			return registry.Add(module, plugin.ModeAuto)
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewWithOptions() error = %v", err)
+	}
+	if module.provider.Value != "project" {
+		t.Fatalf("configured provider = %+v, want project provider", module.provider)
+	}
+}
+
+type configuredProvider struct {
+	Value string
+}
+
+type configuredModule struct {
+	provider configuredProvider
+}
+
+func (m *configuredModule) Meta() plugin.Meta {
+	return plugin.Meta{ID: "configured", Version: "0.1.0"}
+}
+
+func (m *configuredModule) Register(ctx plugin.Context) error {
+	if !ctx.Container().Resolve(&m.provider) {
+		return context.Canceled
+	}
+	return nil
 }
 
 type fakeApplication struct {

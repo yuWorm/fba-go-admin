@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/yuWorm/fba-go-template/admin/internal/app/config/dto"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/config/repo"
+	"github.com/yuWorm/fba-go-admin/internal/app/config/dto"
+	"github.com/yuWorm/fba-go-admin/internal/app/config/repo"
 	coreerrors "github.com/yuWorm/fba-go/core/errors"
 	"github.com/yuWorm/fba-go/core/pagination"
 )

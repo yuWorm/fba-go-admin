@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/yuWorm/fba-go-template/admin/plugins/uploadfile/model"
+	"github.com/yuWorm/fba-go-admin/plugins/uploadfile/model"
 )
 
 var ErrNotFound = errors.New("not found")

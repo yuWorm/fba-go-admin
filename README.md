@@ -1,33 +1,51 @@
-# FBA Admin Template
+# fba-go-admin
 
-This is the runnable admin starter template for `fbago init`.
+`fba-go-admin` is the official versioned Admin backend for
+[`fba-go`](https://github.com/yuWorm/fba-go). It owns the Admin runtime,
+built-in business modules, and reusable integrations. Project scaffolding is
+embedded in the `fbago` CLI and is not maintained in this repository.
 
-Included project-owned app modules: `admin`, `config`, `dict`, and `notice`.
-Included reference plugins: `email`, `oauth2`, and `task`.
+## Public Surface
 
-```bash
-go test ./...
-go run ./cmd/api          # defaults to server
-go run ./cmd/api server
-go run ./cmd/api migrate up
-go run ./cmd/api migrate status
-```
+- `admin.Run` and `admin.Options`: application bootstrap.
+- `modules/<id>.FBAPlugin`: stable plugin facades for generated projects.
+- `plugins.yaml`: module registration source of truth.
+- `internal/generated/fba_plugins.gen.go`: deterministic generated registration.
+- `plugins.lock`: resolved module metadata.
 
-Generate a project from this template:
-
-```bash
-fbago init github.com/your-org/my-backend --template templates/fba-go-template/admin
-fbago init github.com/your-org/my-backend --template github.com/yuWorm/fba-go-template/admin@v0.0.1
-```
-
-Generated projects include `.fbago.yaml` so template-managed app/plugin source can be compared or refreshed later:
+Generated projects depend on this module without copying its implementation:
 
 ```bash
-fbago template diff --template templates/fba-go-template/admin
-fbago template update --dry-run --template templates/fba-go-template/admin
+go get github.com/yuWorm/fba-go-admin@v0.1.0
+fbago plugin sync
 ```
 
-Set a managed entry to `mode: manual` in `.fbago.yaml` when that app/plugin has
-project-specific changes and should no longer be touched by template updates.
+## Development
 
-From the repository root, run `make verify-admin` to test this template and a generated backend project end to end.
+Use the published `fba-go` dependency:
+
+```bash
+make tidy
+make test
+make run
+```
+
+To test against a sibling `fba-go` checkout without changing the release
+module file:
+
+```bash
+cp go.mod go.local.mod
+go mod edit -modfile=go.local.mod \
+  -replace github.com/yuWorm/fba-go=../fba-go
+go mod tidy -modfile=go.local.mod
+make L=1 test
+```
+
+Refresh and verify plugin registration with:
+
+```bash
+make generate
+make check-generated
+```
+
+Release tags use ordinary root-module semantic versions such as `v0.1.0`.

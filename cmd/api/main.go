@@ -5,15 +5,14 @@ import (
 	"log"
 	"os"
 
-	adminruntime "github.com/yuWorm/fba-go-template/admin/internal/runtime"
+	admin "github.com/yuWorm/fba-go-admin"
+	"github.com/yuWorm/fba-go-admin/internal/generated"
 )
 
 func main() {
-	runtime, err := adminruntime.New()
-	if err != nil {
-		log.Fatal(err)
-	}
-	if err := runtime.Execute(context.Background(), os.Args[1:]); err != nil {
+	if err := admin.Run(context.Background(), os.Args[1:], admin.Options{
+		Register: generated.RegisterPlugins,
+	}); err != nil {
 		log.Fatal(err)
 	}
 }

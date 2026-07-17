@@ -1,4 +1,4 @@
-module github.com/yuWorm/fba-go-template/admin
+module github.com/yuWorm/fba-go-admin
 
 go 1.25.0
 
@@ -14,7 +14,7 @@ require (
 	github.com/lionsoul2014/ip2region/binding/golang v0.0.0-20260611083731-7b320846c910
 	github.com/mojocn/base64Captcha v1.3.8
 	github.com/redis/go-redis/v9 v9.18.0
-	github.com/yuWorm/fba-go v0.0.0
+	github.com/yuWorm/fba-go v0.0.3
 	gorm.io/driver/mysql v1.6.0
 	gorm.io/gorm v1.30.0
 )
@@ -86,5 +86,3 @@ require (
 	modernc.org/memory v1.5.0 // indirect
 	modernc.org/sqlite v1.23.1 // indirect
 )
-
-replace github.com/yuWorm/fba-go => ../../..

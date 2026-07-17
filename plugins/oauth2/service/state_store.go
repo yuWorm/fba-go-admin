@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	adminservice "github.com/yuWorm/fba-go-template/admin/internal/app/admin/service"
+	adminservice "github.com/yuWorm/fba-go-admin/internal/app/admin/service"
 )
 
 type StatePayload struct {

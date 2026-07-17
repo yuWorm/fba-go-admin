@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yuWorm/fba-go-template/admin/plugins/uploadfile/model"
+	"github.com/yuWorm/fba-go-admin/plugins/uploadfile/model"
 )
 
 type MemoryRepository struct {

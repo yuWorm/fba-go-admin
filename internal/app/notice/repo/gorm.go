@@ -3,8 +3,8 @@ package repo
 import (
 	"context"
 
-	"github.com/yuWorm/fba-go-template/admin/internal/app/notice/dto"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/notice/model"
+	"github.com/yuWorm/fba-go-admin/internal/app/notice/dto"
+	"github.com/yuWorm/fba-go-admin/internal/app/notice/model"
 	"github.com/yuWorm/fba-go/core/db"
 	"gorm.io/gorm"
 )

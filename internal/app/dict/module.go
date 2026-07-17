@@ -1,10 +1,10 @@
 package dict
 
 import (
-	dictapi "github.com/yuWorm/fba-go-template/admin/internal/app/dict/api"
-	dictmigration "github.com/yuWorm/fba-go-template/admin/internal/app/dict/migration"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/dict/repo"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/dict/service"
+	dictapi "github.com/yuWorm/fba-go-admin/internal/app/dict/api"
+	dictmigration "github.com/yuWorm/fba-go-admin/internal/app/dict/migration"
+	"github.com/yuWorm/fba-go-admin/internal/app/dict/repo"
+	"github.com/yuWorm/fba-go-admin/internal/app/dict/service"
 	"github.com/yuWorm/fba-go/core/db"
 	"github.com/yuWorm/fba-go/core/plugin"
 	"github.com/yuWorm/fba-go/core/redisx"

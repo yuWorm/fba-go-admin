@@ -6,8 +6,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/yuWorm/fba-go-template/admin/internal/app/notice/dto"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/notice/model"
+	"github.com/yuWorm/fba-go-admin/internal/app/notice/dto"
+	"github.com/yuWorm/fba-go-admin/internal/app/notice/model"
 )
 
 var ErrNotFound = errors.New("not found")

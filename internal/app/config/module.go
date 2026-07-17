@@ -1,11 +1,11 @@
 package config
 
 import (
-	adminservice "github.com/yuWorm/fba-go-template/admin/internal/app/admin/service"
-	configapi "github.com/yuWorm/fba-go-template/admin/internal/app/config/api"
-	configmigration "github.com/yuWorm/fba-go-template/admin/internal/app/config/migration"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/config/repo"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/config/service"
+	adminservice "github.com/yuWorm/fba-go-admin/internal/app/admin/service"
+	configapi "github.com/yuWorm/fba-go-admin/internal/app/config/api"
+	configmigration "github.com/yuWorm/fba-go-admin/internal/app/config/migration"
+	"github.com/yuWorm/fba-go-admin/internal/app/config/repo"
+	"github.com/yuWorm/fba-go-admin/internal/app/config/service"
 	"github.com/yuWorm/fba-go/core/db"
 	"github.com/yuWorm/fba-go/core/plugin"
 )

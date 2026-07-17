@@ -7,8 +7,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/yuWorm/fba-go-template/admin/internal/app/dict/dto"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/dict/model"
+	"github.com/yuWorm/fba-go-admin/internal/app/dict/dto"
+	"github.com/yuWorm/fba-go-admin/internal/app/dict/model"
 )
 
 var ErrNotFound = errors.New("not found")

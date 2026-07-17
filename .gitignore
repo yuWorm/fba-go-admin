@@ -4,5 +4,3 @@
 .env
 .env.local
 go.local.*
-/.agents
-/AGENTS.md

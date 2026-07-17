@@ -7,8 +7,8 @@ import (
 	"os"
 
 	fba "github.com/yuWorm/fba-go"
-	appmodules "github.com/yuWorm/fba-go-template/admin/internal/app"
-	adminservice "github.com/yuWorm/fba-go-template/admin/internal/app/admin/service"
+	adminservice "github.com/yuWorm/fba-go-admin/internal/app/admin/service"
+	"github.com/yuWorm/fba-go-admin/internal/generated"
 	"github.com/yuWorm/fba-go/core/command"
 	"github.com/yuWorm/fba-go/core/config"
 	"github.com/yuWorm/fba-go/core/db"
@@ -24,6 +24,7 @@ type Options struct {
 	Register       func(*plugin.Registry) error
 	NewApplication func(fba.Options) (fba.Application, error)
 	OpenDatabase   func(config.DatabaseOptions) (db.Provider, error)
+	Configure      func(*di.Container) error
 	Out            io.Writer
 	Err            io.Writer
 }
@@ -68,6 +69,13 @@ func NewWithOptions(opts Options) (*Runtime, error) {
 		}
 		application = created
 	}
+	if opts.Configure != nil {
+		// Project providers must be available before modules select their
+		// repositories, policies, and other overridable dependencies.
+		if err := opts.Configure(application.Container()); err != nil {
+			return nil, err
+		}
+	}
 
 	pluginContext := opts.PluginContext
 	if pluginContext == nil {
@@ -84,7 +92,7 @@ func NewWithOptions(opts Options) (*Runtime, error) {
 		registry := plugin.NewRegistry()
 		register := opts.Register
 		if register == nil {
-			register = appmodules.Register
+			register = generated.RegisterPlugins
 		}
 		if err := register(registry); err != nil {
 			return nil, err

@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
-	adminservice "github.com/yuWorm/fba-go-template/admin/internal/app/admin/service"
-	"github.com/yuWorm/fba-go-template/admin/plugins/oauth2/service"
+	adminservice "github.com/yuWorm/fba-go-admin/internal/app/admin/service"
+	"github.com/yuWorm/fba-go-admin/plugins/oauth2/service"
 	"github.com/yuWorm/fba-go/core/plugin"
 	"github.com/yuWorm/fba-go/core/rbac"
 	"github.com/yuWorm/fba-go/core/response"

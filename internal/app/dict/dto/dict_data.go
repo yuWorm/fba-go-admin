@@ -1,6 +1,6 @@
 package dto
 
-import "github.com/yuWorm/fba-go-template/admin/internal/app/dict/model"
+import "github.com/yuWorm/fba-go-admin/internal/app/dict/model"
 
 type DictDataDetail struct {
 	TypeID      int     `json:"type_id"`

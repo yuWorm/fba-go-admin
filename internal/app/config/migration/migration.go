@@ -4,8 +4,8 @@ import (
 	"context"
 	_ "embed"
 
-	"github.com/yuWorm/fba-go-template/admin/internal/app/config/model"
-	appmigration "github.com/yuWorm/fba-go-template/admin/internal/app/migration"
+	"github.com/yuWorm/fba-go-admin/internal/app/config/model"
+	appmigration "github.com/yuWorm/fba-go-admin/internal/app/migration"
 	"github.com/yuWorm/fba-go/core/db"
 	coremigration "github.com/yuWorm/fba-go/core/migration"
 )

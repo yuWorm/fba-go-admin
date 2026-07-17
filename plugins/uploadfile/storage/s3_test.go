@@ -12,7 +12,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
-	"github.com/yuWorm/fba-go-template/admin/plugins/uploadfile/storage"
+	"github.com/yuWorm/fba-go-admin/plugins/uploadfile/storage"
 )
 
 func TestS3BackendPutOpenDeleteAndPublicURL(t *testing.T) {

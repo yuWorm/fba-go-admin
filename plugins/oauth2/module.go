@@ -1,12 +1,12 @@
 package oauth2
 
 import (
-	adminrepo "github.com/yuWorm/fba-go-template/admin/internal/app/admin/repo"
-	adminservice "github.com/yuWorm/fba-go-template/admin/internal/app/admin/service"
-	oauth2api "github.com/yuWorm/fba-go-template/admin/plugins/oauth2/api"
-	oauth2migration "github.com/yuWorm/fba-go-template/admin/plugins/oauth2/migration"
-	"github.com/yuWorm/fba-go-template/admin/plugins/oauth2/repo"
-	"github.com/yuWorm/fba-go-template/admin/plugins/oauth2/service"
+	adminrepo "github.com/yuWorm/fba-go-admin/internal/app/admin/repo"
+	adminservice "github.com/yuWorm/fba-go-admin/internal/app/admin/service"
+	oauth2api "github.com/yuWorm/fba-go-admin/plugins/oauth2/api"
+	oauth2migration "github.com/yuWorm/fba-go-admin/plugins/oauth2/migration"
+	"github.com/yuWorm/fba-go-admin/plugins/oauth2/repo"
+	"github.com/yuWorm/fba-go-admin/plugins/oauth2/service"
 	"github.com/yuWorm/fba-go/core/db"
 	"github.com/yuWorm/fba-go/core/plugin"
 )

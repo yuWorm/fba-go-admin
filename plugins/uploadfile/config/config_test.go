@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	uploadconfig "github.com/yuWorm/fba-go-template/admin/plugins/uploadfile/config"
-	"github.com/yuWorm/fba-go-template/admin/plugins/uploadfile/model"
-	"github.com/yuWorm/fba-go-template/admin/plugins/uploadfile/repo"
+	uploadconfig "github.com/yuWorm/fba-go-admin/plugins/uploadfile/config"
+	"github.com/yuWorm/fba-go-admin/plugins/uploadfile/model"
+	"github.com/yuWorm/fba-go-admin/plugins/uploadfile/repo"
 )
 
 func TestLoadReadsDotenvAndAppliesLocalSeed(t *testing.T) {

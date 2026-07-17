@@ -5,8 +5,8 @@ import (
 	stderrors "errors"
 	"net/http"
 
-	"github.com/yuWorm/fba-go-template/admin/internal/app/dict/dto"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/dict/repo"
+	"github.com/yuWorm/fba-go-admin/internal/app/dict/dto"
+	"github.com/yuWorm/fba-go-admin/internal/app/dict/repo"
 	fbaerrors "github.com/yuWorm/fba-go/core/errors"
 	"github.com/yuWorm/fba-go/core/pagination"
 )

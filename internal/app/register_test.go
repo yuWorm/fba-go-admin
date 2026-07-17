@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/glebarez/sqlite"
-	templateapp "github.com/yuWorm/fba-go-template/admin/internal/app"
+	"github.com/yuWorm/fba-go-admin/internal/generated"
 	"github.com/yuWorm/fba-go/core/db"
 	"github.com/yuWorm/fba-go/core/di"
 	"github.com/yuWorm/fba-go/core/plugin"
@@ -15,8 +15,8 @@ import (
 func TestRegisterIncludesDefaultBusinessModules(t *testing.T) {
 	registry := plugin.NewRegistry()
 
-	if err := templateapp.Register(registry); err != nil {
-		t.Fatalf("Register() error = %v", err)
+	if err := generated.RegisterPlugins(registry); err != nil {
+		t.Fatalf("RegisterPlugins() error = %v", err)
 	}
 	entries, err := registry.Resolve()
 	if err != nil {
@@ -44,8 +44,8 @@ func TestDefaultModuleMigrationsSeedSQLInitialData(t *testing.T) {
 	}
 	ctx := plugin.NewContext(plugin.ContextOptions{Container: container})
 	registry := plugin.NewRegistry()
-	if err := templateapp.Register(registry); err != nil {
-		t.Fatalf("Register() error = %v", err)
+	if err := generated.RegisterPlugins(registry); err != nil {
+		t.Fatalf("RegisterPlugins() error = %v", err)
 	}
 	if err := registry.RegisterAll(ctx); err != nil {
 		t.Fatalf("RegisterAll() error = %v", err)

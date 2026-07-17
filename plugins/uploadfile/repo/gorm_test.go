@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/glebarez/sqlite"
-	uploadmigration "github.com/yuWorm/fba-go-template/admin/plugins/uploadfile/migration"
-	"github.com/yuWorm/fba-go-template/admin/plugins/uploadfile/model"
-	"github.com/yuWorm/fba-go-template/admin/plugins/uploadfile/repo"
+	uploadmigration "github.com/yuWorm/fba-go-admin/plugins/uploadfile/migration"
+	"github.com/yuWorm/fba-go-admin/plugins/uploadfile/model"
+	"github.com/yuWorm/fba-go-admin/plugins/uploadfile/repo"
 	"github.com/yuWorm/fba-go/core/db"
 	"gorm.io/gorm"
 )

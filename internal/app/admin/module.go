@@ -3,10 +3,10 @@ package admin
 import (
 	"context"
 
-	adminapi "github.com/yuWorm/fba-go-template/admin/internal/app/admin/api"
-	adminmigration "github.com/yuWorm/fba-go-template/admin/internal/app/admin/migration"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/admin/repo"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/admin/service"
+	adminapi "github.com/yuWorm/fba-go-admin/internal/app/admin/api"
+	adminmigration "github.com/yuWorm/fba-go-admin/internal/app/admin/migration"
+	"github.com/yuWorm/fba-go-admin/internal/app/admin/repo"
+	"github.com/yuWorm/fba-go-admin/internal/app/admin/service"
 	"github.com/yuWorm/fba-go/core/db"
 	"github.com/yuWorm/fba-go/core/plugin"
 	"github.com/yuWorm/fba-go/core/realtime"

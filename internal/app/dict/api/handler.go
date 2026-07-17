@@ -5,9 +5,9 @@ import (
 	"strconv"
 
 	"github.com/gofiber/fiber/v3"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/dict/dto"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/dict/repo"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/dict/service"
+	"github.com/yuWorm/fba-go-admin/internal/app/dict/dto"
+	"github.com/yuWorm/fba-go-admin/internal/app/dict/repo"
+	"github.com/yuWorm/fba-go-admin/internal/app/dict/service"
 	fbaerrors "github.com/yuWorm/fba-go/core/errors"
 	"github.com/yuWorm/fba-go/core/fiberx"
 	"github.com/yuWorm/fba-go/core/response"

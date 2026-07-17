@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"time"
 
-	adminservice "github.com/yuWorm/fba-go-template/admin/internal/app/admin/service"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/config/model"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/config/repo"
+	adminservice "github.com/yuWorm/fba-go-admin/internal/app/admin/service"
+	"github.com/yuWorm/fba-go-admin/internal/app/config/model"
+	"github.com/yuWorm/fba-go-admin/internal/app/config/repo"
 )
 
 type AdminConfigProvider struct {

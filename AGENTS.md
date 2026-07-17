@@ -2,11 +2,13 @@
 
 ## Local Go Commands
 
-- Local testing and running must use `go.local.mod`.
-- Prefer Makefile targets with `L=1`:
-  - `make L=1 test`
-  - `make L=1 run`
-  - `make L=1 dev`
-- When invoking Go directly, pass `-modfile=go.local.mod` and keep `GOWORK=off`:
-  - `GOWORK=off go test -modfile=go.local.mod ./...`
-  - `GOWORK=off go run -modfile=go.local.mod ./cmd/api`
+- Default verification uses the published `fba-go` version:
+  - `make test`
+  - `make run`
+- When changing `fba-go` and `fba-go-admin` together, create ignored
+  `go.local.mod` from `go.mod`, add
+  `replace github.com/yuWorm/fba-go => ../fba-go`, then run
+  `go mod tidy -modfile=go.local.mod`.
+- Use `make L=1 test`, `make L=1 run`, or direct Go commands with
+  `-modfile=go.local.mod` only after that local modfile exists.
+- Keep `GOWORK=off` for release-module verification.

@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/yuWorm/fba-go-template/admin/internal/app/admin/dto"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/admin/repo"
+	"github.com/yuWorm/fba-go-admin/internal/app/admin/dto"
+	"github.com/yuWorm/fba-go-admin/internal/app/admin/repo"
 	"github.com/yuWorm/fba-go/core/config"
 	fbaerrors "github.com/yuWorm/fba-go/core/errors"
 )

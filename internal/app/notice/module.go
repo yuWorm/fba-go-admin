@@ -1,10 +1,10 @@
 package notice
 
 import (
-	noticeapi "github.com/yuWorm/fba-go-template/admin/internal/app/notice/api"
-	noticemigration "github.com/yuWorm/fba-go-template/admin/internal/app/notice/migration"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/notice/repo"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/notice/service"
+	noticeapi "github.com/yuWorm/fba-go-admin/internal/app/notice/api"
+	noticemigration "github.com/yuWorm/fba-go-admin/internal/app/notice/migration"
+	"github.com/yuWorm/fba-go-admin/internal/app/notice/repo"
+	"github.com/yuWorm/fba-go-admin/internal/app/notice/service"
 	"github.com/yuWorm/fba-go/core/db"
 	"github.com/yuWorm/fba-go/core/plugin"
 )

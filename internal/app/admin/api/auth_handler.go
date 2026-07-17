@@ -6,9 +6,9 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/admin/dto"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/admin/repo"
-	"github.com/yuWorm/fba-go-template/admin/internal/app/admin/service"
+	"github.com/yuWorm/fba-go-admin/internal/app/admin/dto"
+	"github.com/yuWorm/fba-go-admin/internal/app/admin/repo"
+	"github.com/yuWorm/fba-go-admin/internal/app/admin/service"
 	"github.com/yuWorm/fba-go/core/config"
 	"github.com/yuWorm/fba-go/core/rbac"
 	"github.com/yuWorm/fba-go/core/realtime"

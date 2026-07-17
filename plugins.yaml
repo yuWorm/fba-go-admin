@@ -1,0 +1,33 @@
+plugins:
+  - id: admin
+    name: Admin
+    module: github.com/yuWorm/fba-go-admin/modules/admin
+    mode: auto
+  - id: config
+    name: Config
+    module: github.com/yuWorm/fba-go-admin/modules/config
+    mode: auto
+  - id: dict
+    name: Dictionary
+    module: github.com/yuWorm/fba-go-admin/modules/dict
+    mode: auto
+  - id: email
+    name: Email
+    module: github.com/yuWorm/fba-go-admin/modules/email
+    mode: auto
+  - id: notice
+    name: Notice
+    module: github.com/yuWorm/fba-go-admin/modules/notice
+    mode: auto
+  - id: oauth2
+    name: OAuth2
+    module: github.com/yuWorm/fba-go-admin/modules/oauth2
+    mode: auto
+  - id: task
+    name: Task
+    module: github.com/yuWorm/fba-go-admin/modules/task
+    mode: auto
+  - id: uploadfile
+    name: Upload File
+    module: github.com/yuWorm/fba-go-admin/modules/uploadfile
+    mode: auto

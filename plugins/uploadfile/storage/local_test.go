@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yuWorm/fba-go-template/admin/plugins/uploadfile/storage"
+	"github.com/yuWorm/fba-go-admin/plugins/uploadfile/storage"
 )
 
 func TestLocalBackendWritesReadsDeletesAndRejectsTraversal(t *testing.T) {

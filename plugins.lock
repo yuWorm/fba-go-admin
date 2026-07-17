@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "plugins": [
+    {
+      "id": "admin",
+      "package": "github.com/yuWorm/fba-go-admin/modules/admin",
+      "mode": "auto",
+      "module": "github.com/yuWorm/fba-go-admin",
+      "main": true
+    },
+    {
+      "id": "config",
+      "package": "github.com/yuWorm/fba-go-admin/modules/config",
+      "mode": "auto",
+      "module": "github.com/yuWorm/fba-go-admin",
+      "main": true
+    },
+    {
+      "id": "dict",
+      "package": "github.com/yuWorm/fba-go-admin/modules/dict",
+      "mode": "auto",
+      "module": "github.com/yuWorm/fba-go-admin",
+      "main": true
+    },
+    {
+      "id": "email",
+      "package": "github.com/yuWorm/fba-go-admin/modules/email",
+      "mode": "auto",
+      "module": "github.com/yuWorm/fba-go-admin",
+      "main": true
+    },
+    {
+      "id": "notice",
+      "package": "github.com/yuWorm/fba-go-admin/modules/notice",
+      "mode": "auto",
+      "module": "github.com/yuWorm/fba-go-admin",
+      "main": true
+    },
+    {
+      "id": "oauth2",
+      "package": "github.com/yuWorm/fba-go-admin/modules/oauth2",
+      "mode": "auto",
+      "module": "github.com/yuWorm/fba-go-admin",
+      "main": true
+    },
+    {
+      "id": "task",
+      "package": "github.com/yuWorm/fba-go-admin/modules/task",
+      "mode": "auto",
+      "module": "github.com/yuWorm/fba-go-admin",
+      "main": true
+    },
+    {
+      "id": "uploadfile",
+      "package": "github.com/yuWorm/fba-go-admin/modules/uploadfile",
+      "mode": "auto",
+      "module": "github.com/yuWorm/fba-go-admin",
+      "main": true
+    }
+  ]
+}
