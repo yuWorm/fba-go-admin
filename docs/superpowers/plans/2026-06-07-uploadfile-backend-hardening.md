@@ -138,7 +138,7 @@ func ptrValue(value *string) string {
 Run:
 
 ```bash
-GOWORK=off GOCACHE=/Volumes/WorkSpace/Projects/Idea/fba-go/templates/fba-go-template/admin/.cache/go-build go test -modfile=go.local.mod ./plugins/uploadfile/service
+GOWORK=off GOCACHE=/private/tmp/fba-go-admin-gocache go test -modfile=go.local.mod ./plugins/uploadfile/service
 ```
 
 Expected: FAIL because `GetRef` and owner-aware service signatures are missing.
@@ -283,7 +283,7 @@ Pass `actor(c)` into list/delete/share service calls.
 Run:
 
 ```bash
-GOWORK=off GOCACHE=/Volumes/WorkSpace/Projects/Idea/fba-go/templates/fba-go-template/admin/.cache/go-build go test -modfile=go.local.mod ./plugins/uploadfile/repo ./plugins/uploadfile/service ./plugins/uploadfile/api
+GOWORK=off GOCACHE=/private/tmp/fba-go-admin-gocache go test -modfile=go.local.mod ./plugins/uploadfile/repo ./plugins/uploadfile/service ./plugins/uploadfile/api
 ```
 
 Expected: PASS.
@@ -357,7 +357,7 @@ func TestServicePreventsDeletingStorageInUse(t *testing.T) {
 Run:
 
 ```bash
-GOWORK=off GOCACHE=/Volumes/WorkSpace/Projects/Idea/fba-go/templates/fba-go-template/admin/.cache/go-build go test -modfile=go.local.mod ./plugins/uploadfile/service
+GOWORK=off GOCACHE=/private/tmp/fba-go-admin-gocache go test -modfile=go.local.mod ./plugins/uploadfile/service
 ```
 
 Expected: FAIL because deletion protection is not enforced.
@@ -414,7 +414,7 @@ Keep updates that set `enabled=false` allowed.
 Run:
 
 ```bash
-GOWORK=off GOCACHE=/Volumes/WorkSpace/Projects/Idea/fba-go/templates/fba-go-template/admin/.cache/go-build go test -modfile=go.local.mod ./plugins/uploadfile/repo ./plugins/uploadfile/service
+GOWORK=off GOCACHE=/private/tmp/fba-go-admin-gocache go test -modfile=go.local.mod ./plugins/uploadfile/repo ./plugins/uploadfile/service
 ```
 
 Expected: PASS.
@@ -490,7 +490,7 @@ func TestS3BackendPutOpenDeleteAndPublicURL(t *testing.T) {
 Run:
 
 ```bash
-GOWORK=off GOCACHE=/Volumes/WorkSpace/Projects/Idea/fba-go/templates/fba-go-template/admin/.cache/go-build go test -modfile=go.local.mod ./plugins/uploadfile/storage
+GOWORK=off GOCACHE=/private/tmp/fba-go-admin-gocache go test -modfile=go.local.mod ./plugins/uploadfile/storage
 ```
 
 Expected: FAIL because `NewS3WithClient` and `S3Options` do not exist.
@@ -542,8 +542,8 @@ registry.AddFactory("s3", NewS3FromConfig)
 Run:
 
 ```bash
-GOWORK=off GOCACHE=/Volumes/WorkSpace/Projects/Idea/fba-go/templates/fba-go-template/admin/.cache/go-build go test -modfile=go.local.mod ./plugins/uploadfile/storage
-GOWORK=off GOCACHE=/Volumes/WorkSpace/Projects/Idea/fba-go/templates/fba-go-template/admin/.cache/go-build go build -modfile=go.local.mod ./plugins/uploadfile/...
+GOWORK=off GOCACHE=/private/tmp/fba-go-admin-gocache go test -modfile=go.local.mod ./plugins/uploadfile/storage
+GOWORK=off GOCACHE=/private/tmp/fba-go-admin-gocache go build -modfile=go.local.mod ./plugins/uploadfile/...
 ```
 
 Expected: PASS.
@@ -615,7 +615,7 @@ func TestOSSBackendPutOpenDeleteAndPresign(t *testing.T) {
 Run:
 
 ```bash
-GOWORK=off GOCACHE=/Volumes/WorkSpace/Projects/Idea/fba-go/templates/fba-go-template/admin/.cache/go-build go test -modfile=go.local.mod ./plugins/uploadfile/storage
+GOWORK=off GOCACHE=/private/tmp/fba-go-admin-gocache go test -modfile=go.local.mod ./plugins/uploadfile/storage
 ```
 
 Expected: FAIL because OSS backend does not exist.
@@ -661,8 +661,8 @@ registry.AddFactory("oss", NewOSSFromConfig)
 Run:
 
 ```bash
-GOWORK=off GOCACHE=/Volumes/WorkSpace/Projects/Idea/fba-go/templates/fba-go-template/admin/.cache/go-build go test -modfile=go.local.mod ./plugins/uploadfile/storage
-GOWORK=off GOCACHE=/Volumes/WorkSpace/Projects/Idea/fba-go/templates/fba-go-template/admin/.cache/go-build go build -modfile=go.local.mod ./plugins/uploadfile/...
+GOWORK=off GOCACHE=/private/tmp/fba-go-admin-gocache go test -modfile=go.local.mod ./plugins/uploadfile/storage
+GOWORK=off GOCACHE=/private/tmp/fba-go-admin-gocache go build -modfile=go.local.mod ./plugins/uploadfile/...
 ```
 
 Expected: PASS.
@@ -760,7 +760,7 @@ func TestServiceCleanupExpiredTempsDryRunDoesNotMutate(t *testing.T) {
 Run:
 
 ```bash
-GOWORK=off GOCACHE=/Volumes/WorkSpace/Projects/Idea/fba-go/templates/fba-go-template/admin/.cache/go-build go test -modfile=go.local.mod ./plugins/uploadfile/service
+GOWORK=off GOCACHE=/private/tmp/fba-go-admin-gocache go test -modfile=go.local.mod ./plugins/uploadfile/service
 ```
 
 Expected: FAIL because cleanup options and share scoping are not complete.
@@ -810,7 +810,7 @@ expired_refs=1 deleted_files=1 dry_run=true
 Run:
 
 ```bash
-GOWORK=off GOCACHE=/Volumes/WorkSpace/Projects/Idea/fba-go/templates/fba-go-template/admin/.cache/go-build go test -modfile=go.local.mod ./plugins/uploadfile/service ./plugins/uploadfile
+GOWORK=off GOCACHE=/private/tmp/fba-go-admin-gocache go test -modfile=go.local.mod ./plugins/uploadfile/service ./plugins/uploadfile
 ```
 
 Expected: PASS.
@@ -833,7 +833,7 @@ git commit -m "feat: govern uploadfile shares and cleanup"
 - [ ] **Step 1: Run targeted plugin tests**
 
 ```bash
-GOWORK=off GOCACHE=/Volumes/WorkSpace/Projects/Idea/fba-go/templates/fba-go-template/admin/.cache/go-build go test -modfile=go.local.mod ./plugins/uploadfile/...
+GOWORK=off GOCACHE=/private/tmp/fba-go-admin-gocache go test -modfile=go.local.mod ./plugins/uploadfile/...
 ```
 
 Expected: all uploadfile packages pass.
@@ -849,7 +849,7 @@ Expected: command internally uses `go test -modfile=go.local.mod ./...` and exit
 - [ ] **Step 3: Run full build**
 
 ```bash
-GOWORK=off GOCACHE=/Volumes/WorkSpace/Projects/Idea/fba-go/templates/fba-go-template/admin/.cache/go-build go build -modfile=go.local.mod ./...
+GOWORK=off GOCACHE=/private/tmp/fba-go-admin-gocache go build -modfile=go.local.mod ./...
 ```
 
 Expected: exit 0.
