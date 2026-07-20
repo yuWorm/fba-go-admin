@@ -66,17 +66,13 @@ func passwordExpiryDaysRemaining(changedAt *time.Time, cfg UserSecurityConfig) (
 }
 
 func passwordMatchesStored(stored string, plain string) bool {
-	// The seeded admin user intentionally keeps an empty password for fixture
-	// compatibility while Python treats the initial login password as "admin".
-	if stored == "" {
-		return plain == "" || plain == "admin"
+	// Passwords are accepted only in the current bcrypt format. Treat empty,
+	// disabled, and legacy plaintext values as unusable instead of silently
+	// preserving a credential downgrade path.
+	if !looksLikeBcryptHash(stored) {
+		return false
 	}
-	if looksLikeBcryptHash(stored) {
-		return passwordHasher.Verify(stored, plain)
-	}
-	// Keep compatibility with rows created before the Go migration adopted
-	// Python-style hashing, so existing deployments can still authenticate.
-	return stored == plain
+	return passwordHasher.Verify(stored, plain)
 }
 
 func looksLikeBcryptHash(value string) bool {

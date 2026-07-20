@@ -35,11 +35,11 @@ func TestConfigPluginRegistersPythonCompatibleRoutes(t *testing.T) {
 		authRequired bool
 		permission   string
 	}{
-		"GET /sys/configs/all": {authRequired: true},
-		"GET /sys/configs/:pk": {authRequired: true},
-		"GET /sys/configs":     {authRequired: true},
+		"GET /sys/configs/all": {authRequired: true, permission: "sys:config:view"},
+		"GET /sys/configs/:pk": {authRequired: true, permission: "sys:config:view"},
+		"GET /sys/configs":     {authRequired: true, permission: "sys:config:view"},
 		"POST /sys/configs":    {authRequired: true, permission: "sys:config:add"},
-		"PUT /sys/configs":     {authRequired: true, permission: "sys.config.edits"},
+		"PUT /sys/configs":     {authRequired: true, permission: "sys:config:edit"},
 		"PUT /sys/configs/:pk": {authRequired: true, permission: "sys:config:edit"},
 		"DELETE /sys/configs":  {authRequired: true, permission: "sys:config:del"},
 	}

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/base64"
 	"strings"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/yuWorm/fba-go-admin/internal/app/admin/dto"
 	"github.com/yuWorm/fba-go-admin/internal/app/admin/repo"
 	"github.com/yuWorm/fba-go-admin/internal/app/admin/service"
+	coreauth "github.com/yuWorm/fba-go/core/auth"
 	"github.com/yuWorm/fba-go/core/config"
 	"github.com/yuWorm/fba-go/core/rbac"
 	"github.com/yuWorm/fba-go/core/realtime"
@@ -19,23 +21,25 @@ const refreshCookieName = "fba_refresh_token"
 const refreshCookieMaxAgeSeconds = 60 * 60 * 24 * 7
 
 type Handler struct {
-	auth       *service.AuthService
-	users      *service.UserService
-	roles      *service.RoleService
-	menus      *service.MenuService
-	depts      *service.DeptService
-	dataRules  *service.DataRuleService
-	dataScopes *service.DataScopeService
-	plugins    *service.PluginService
-	logs       *service.LogService
-	files      *service.FileService
-	monitors   *service.MonitorService
-	location   service.IPLocationResolver
+	auth          *service.AuthService
+	users         *service.UserService
+	roles         *service.RoleService
+	menus         *service.MenuService
+	depts         *service.DeptService
+	dataRules     *service.DataRuleService
+	dataScopes    *service.DataScopeService
+	plugins       *service.PluginService
+	logs          *service.LogService
+	files         *service.FileService
+	monitors      *service.MonitorService
+	location      service.IPLocationResolver
+	secureCookies bool
 }
 
 type HandlerOptions struct {
 	Config                    config.Options
 	ConfigProvider            service.AdminConfigProvider
+	TokenService              coreauth.TokenService
 	Redis                     service.RedisClient
 	Online                    realtime.OnlineStore
 	IPLocationResolver        service.IPLocationResolver
@@ -64,21 +68,24 @@ func NewHandlerWithAdminOptions(repository repo.Repository, opts HandlerOptions)
 			ConfigProvider: opts.ConfigProvider,
 			Redis:          opts.Redis,
 			RedisKeyPrefix: opts.Config.Redis.KeyPrefix,
+			Auth:           opts.Config.Auth,
+			TokenService:   opts.TokenService,
 		}),
 		users: service.NewUserServiceWithOptions(repository, service.UserServiceOptions{
 			ConfigProvider: opts.ConfigProvider,
 			Redis:          opts.Redis,
 		}),
-		roles:      service.NewRoleService(repository),
-		menus:      service.NewMenuService(repository),
-		depts:      service.NewDeptService(repository),
-		dataRules:  service.NewDataRuleService(repository),
-		dataScopes: service.NewDataScopeService(repository),
-		plugins:    service.NewPluginServiceWithConfig(repository, opts.Config),
-		logs:       service.NewLogService(repository),
-		files:      service.NewFileServiceWithResolver(opts.FileUploadBackendResolver),
-		monitors:   service.NewMonitorServiceWithRealtime(repository, opts.Redis, opts.Online),
-		location:   opts.IPLocationResolver,
+		roles:         service.NewRoleService(repository),
+		menus:         service.NewMenuService(repository),
+		depts:         service.NewDeptService(repository),
+		dataRules:     service.NewDataRuleService(repository),
+		dataScopes:    service.NewDataScopeService(repository),
+		plugins:       service.NewPluginServiceWithConfig(repository, opts.Config),
+		logs:          service.NewLogService(repository),
+		files:         service.NewFileServiceWithResolver(opts.FileUploadBackendResolver),
+		monitors:      service.NewMonitorServiceWithRealtime(repository, opts.Redis, opts.Online),
+		location:      opts.IPLocationResolver,
+		secureCookies: !strings.EqualFold(opts.Config.WithDefaults().App.Environment, "dev"),
 	}
 }
 
@@ -88,15 +95,6 @@ func (h Handler) Captcha(c fiber.Ctx) error {
 		return err
 	}
 	return c.JSON(response.Success(captcha))
-}
-
-func (h Handler) LoginSwagger(c fiber.Ctx) error {
-	username, password := basicCredentials(c.Get("Authorization"))
-	token, err := h.auth.SwaggerLogin(c.RequestCtx(), username, password)
-	if err != nil {
-		return err
-	}
-	return c.JSON(token)
 }
 
 func (h Handler) Login(c fiber.Ctx) error {
@@ -110,8 +108,31 @@ func (h Handler) Login(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	setRefreshCookie(c, refresh)
+	h.setRefreshCookie(c, refresh)
 	return c.JSON(response.Success(token))
+}
+
+func (h Handler) LoginSwagger(c fiber.Ctx) error {
+	username, password := swaggerCredentials(c)
+	token, err := h.auth.SwaggerLogin(c.RequestCtx(), username, password, requestMetadataWithResolver(c, h.location))
+	if err != nil {
+		return err
+	}
+	return c.JSON(token)
+}
+
+func swaggerCredentials(c fiber.Ctx) (string, string) {
+	authorization := strings.TrimSpace(c.Get("Authorization"))
+	if scheme, encoded, ok := strings.Cut(authorization, " "); ok && strings.EqualFold(scheme, "Basic") {
+		if decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(encoded)); err == nil {
+			if username, password, ok := strings.Cut(string(decoded), ":"); ok {
+				return username, password
+			}
+		}
+	}
+	// User credentials in query strings leak through browser history, proxies,
+	// access logs, and observability systems. Swagger login accepts Basic Auth only.
+	return "", ""
 }
 
 func (h Handler) Refresh(c fiber.Ctx) error {
@@ -119,7 +140,7 @@ func (h Handler) Refresh(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	setRefreshCookie(c, refresh)
+	h.setRefreshCookie(c, refresh)
 	return c.JSON(response.Success(token))
 }
 
@@ -127,7 +148,7 @@ func (h Handler) Logout(c fiber.Ctx) error {
 	if err := h.auth.Logout(c.RequestCtx(), c.Get("Authorization")); err != nil {
 		return err
 	}
-	c.ClearCookie(refreshCookieName)
+	h.clearRefreshCookie(c)
 	return c.JSON(response.Success[any](nil))
 }
 
@@ -170,31 +191,35 @@ func (h Handler) Authenticate(c fiber.Ctx) (*rbac.CurrentUser, error) {
 	return h.auth.Authenticate(c.RequestCtx(), c.Get("Authorization"))
 }
 
-func setRefreshCookie(c fiber.Ctx, value string) {
+func (h Handler) ValidateRealtimeSession(ctx context.Context, userID int64, sessionUUID string, accessToken string) error {
+	return h.auth.ValidateRealtimeSession(ctx, userID, sessionUUID, accessToken)
+}
+
+func (h Handler) setRefreshCookie(c fiber.Ctx, value string) {
 	if value == "" {
-		value = "fixture-refresh-token"
+		return
 	}
 	c.Cookie(&fiber.Cookie{
 		Name:     refreshCookieName,
 		Value:    value,
 		Path:     "/",
 		HTTPOnly: true,
+		SameSite: fiber.CookieSameSiteLaxMode,
+		Secure:   h.secureCookies || strings.EqualFold(c.Protocol(), "https"),
 		MaxAge:   refreshCookieMaxAgeSeconds,
 		Expires:  time.Now().Add(7 * 24 * time.Hour),
 	})
 }
 
-func basicCredentials(header string) (string, string) {
-	if !strings.HasPrefix(strings.ToLower(header), "basic ") {
-		return "", ""
-	}
-	decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(header[6:]))
-	if err != nil {
-		return "", ""
-	}
-	username, password, ok := strings.Cut(string(decoded), ":")
-	if !ok {
-		return "", ""
-	}
-	return username, password
+func (h Handler) clearRefreshCookie(c fiber.Ctx) {
+	c.Cookie(&fiber.Cookie{
+		Name:     refreshCookieName,
+		Value:    "",
+		Path:     "/",
+		HTTPOnly: true,
+		SameSite: fiber.CookieSameSiteLaxMode,
+		Secure:   h.secureCookies || strings.EqualFold(c.Protocol(), "https"),
+		MaxAge:   -1,
+		Expires:  time.Unix(1, 0),
+	})
 }

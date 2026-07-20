@@ -33,8 +33,8 @@ func TestNoticePluginRegistersPythonCompatibleRoutes(t *testing.T) {
 		authRequired bool
 		permission   string
 	}{
-		"GET /sys/notices/:pk": {authRequired: true},
-		"GET /sys/notices":     {authRequired: true},
+		"GET /sys/notices/:pk": {authRequired: true, permission: "sys:notice:view"},
+		"GET /sys/notices":     {authRequired: true, permission: "sys:notice:view"},
 		"POST /sys/notices":    {authRequired: true, permission: "sys:notice:add"},
 		"PUT /sys/notices/:pk": {authRequired: true, permission: "sys:notice:edit"},
 		"DELETE /sys/notices":  {authRequired: true, permission: "sys:notice:del"},

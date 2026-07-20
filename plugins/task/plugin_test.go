@@ -37,14 +37,14 @@ func TestTaskPluginRegistersPythonCompatibleRoutes(t *testing.T) {
 		authRequired bool
 		permission   string
 	}{
-		"GET /tasks/registered":         {authRequired: true},
+		"GET /tasks/registered":         {authRequired: true, permission: "sys:task:view"},
 		"DELETE /tasks/:task_id/cancel": {authRequired: true, permission: "sys:task:revoke"},
-		"GET /task-results/:pk":         {authRequired: true},
-		"GET /task-results":             {authRequired: true},
+		"GET /task-results/:pk":         {authRequired: true, permission: "sys:task:view"},
+		"GET /task-results":             {authRequired: true, permission: "sys:task:view"},
 		"DELETE /task-results":          {authRequired: true, permission: "sys:task:del"},
-		"GET /schedulers/all":           {authRequired: true},
-		"GET /schedulers/:pk":           {authRequired: true},
-		"GET /schedulers":               {authRequired: true},
+		"GET /schedulers/all":           {authRequired: true, permission: "sys:task:view"},
+		"GET /schedulers/:pk":           {authRequired: true, permission: "sys:task:view"},
+		"GET /schedulers":               {authRequired: true, permission: "sys:task:view"},
 		"POST /schedulers":              {authRequired: true, permission: "sys:task:add"},
 		"PUT /schedulers/:pk":           {authRequired: true, permission: "sys:task:edit"},
 		"PUT /schedulers/:pk/status":    {authRequired: true, permission: "sys:task:edit"},

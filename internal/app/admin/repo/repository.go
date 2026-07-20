@@ -13,11 +13,22 @@ type RoleFilter struct {
 	Status *int
 }
 
+// DataPredicate is a resolved, allowlisted data-scope condition. Services own
+// template expansion; repositories only compile or evaluate these safe fields.
+type DataPredicate struct {
+	Column     string
+	Expression int
+	Operator   int
+	Values     []any
+}
+
 type UserFilter struct {
-	Dept     *int
-	Username string
-	Phone    string
-	Status   *int
+	Dept           *int
+	Username       string
+	Phone          string
+	Status         *int
+	RestrictData   bool
+	DataPredicates []DataPredicate
 }
 
 type MenuFilter struct {
@@ -63,6 +74,7 @@ type Repository interface {
 	UpdateUserEmail(ctx context.Context, id int, email *string) error
 	UpdateUserLoginTime(ctx context.Context, id int, loginTime time.Time) error
 	ResetUserPassword(ctx context.Context, id int, password string) error
+	ActivateBootstrapAdmin(ctx context.Context, id int, passwordHash string, changedAt time.Time) error
 	ListUserPasswordHistories(ctx context.Context, userID int, limit int) ([]model.UserPasswordHistory, error)
 	CreateUserPasswordHistory(ctx context.Context, userID int, password string) error
 	UpdateUserPermission(ctx context.Context, id int, permissionType string) error
@@ -131,7 +143,9 @@ type Repository interface {
 	DeleteAllOperaLogs(ctx context.Context) error
 	ListSessions(ctx context.Context, filter SessionFilter) ([]model.Session, error)
 	GetSession(ctx context.Context, userID int, sessionUUID string) (model.Session, error)
+	GetSessionByRefreshTokenHash(ctx context.Context, refreshTokenHash string) (model.Session, error)
 	UpsertSession(ctx context.Context, session model.Session) error
+	RotateRefreshSession(ctx context.Context, refreshTokenHash string, now time.Time, replacement model.Session) error
 	DeleteSession(ctx context.Context, userID int, sessionUUID string) error
 }
 

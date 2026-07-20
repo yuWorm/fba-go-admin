@@ -1,6 +1,6 @@
 insert into sys_menu (id, title, name, path, sort, icon, type, component, perms, status, display, cache, link, remark, parent_id, created_time, updated_time)
 values
-(51, 'config.menu', 'PluginConfig', '/plugins/config', 7, 'codicon:symbol-parameter', 1, '/plugins/config/views/index', null, 1, 1, 1, '', null, (select id from sys_menu where name = 'System'), '2025-06-26 20:29:06', null),
+(51, 'config.menu', 'PluginConfig', '/plugins/config', 7, 'codicon:symbol-parameter', 1, '/plugins/config/views/index', 'sys:config:view', 1, 1, 1, '', null, (select id from sys_menu where name = 'System'), '2025-06-26 20:29:06', null),
 (52, '新增', 'AddConfig', null, 0, null, 2, null, 'sys:config:add', 1, 0, 1, '', null, 51, '2025-06-26 20:29:06', null),
 (53, '修改', 'EditConfig', null, 0, null, 2, null, 'sys:config:edit', 1, 0, 1, '', null, 51, '2025-06-26 20:29:06', null),
 (54, '删除', 'DeleteConfig', null, 0, null, 2, null, 'sys:config:del', 1, 0, 1, '', null, 51, '2025-06-26 20:29:06', null);

@@ -34,15 +34,16 @@ func TestRedisLeaderLeaseUsesSchedulerLeaderKey(t *testing.T) {
 	if err := lease.Release(context.Background()); err != nil {
 		t.Fatalf("Release() error = %v", err)
 	}
-	if client.delKey != "fba:task:scheduler:leader" {
-		t.Fatalf("Del key = %q, want fba:task:scheduler:leader", client.delKey)
+	if client.evalKey != "fba:task:scheduler:leader" || client.evalValue != "node-1" {
+		t.Fatalf("release Eval key/value = %q/%q, want fba:task:scheduler:leader/node-1", client.evalKey, client.evalValue)
 	}
 }
 
 type captureRedisLeaseClient struct {
-	setKey string
-	delKey string
-	ttl    time.Duration
+	setKey    string
+	evalKey   string
+	evalValue string
+	ttl       time.Duration
 }
 
 func (c *captureRedisLeaseClient) SetNX(_ context.Context, key string, _ any, expiration time.Duration) *redis.BoolCmd {
@@ -51,9 +52,12 @@ func (c *captureRedisLeaseClient) SetNX(_ context.Context, key string, _ any, ex
 	return redis.NewBoolResult(true, nil)
 }
 
-func (c *captureRedisLeaseClient) Del(_ context.Context, keys ...string) *redis.IntCmd {
+func (c *captureRedisLeaseClient) Eval(_ context.Context, _ string, keys []string, args ...any) *redis.Cmd {
 	if len(keys) > 0 {
-		c.delKey = keys[0]
+		c.evalKey = keys[0]
 	}
-	return redis.NewIntResult(1, nil)
+	if len(args) > 0 {
+		c.evalValue, _ = args[0].(string)
+	}
+	return redis.NewCmdResult(int64(1), nil)
 }

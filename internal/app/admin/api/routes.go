@@ -16,9 +16,9 @@ func AuthRoutes(h Handler) []plugin.Route {
 func UserRoutes(h Handler) []plugin.Route {
 	return []plugin.Route{
 		plugin.GET("/sys/users/me", "Current user", h.CurrentUser, plugin.Auth()),
-		plugin.GET("/sys/users/:pk", "Get user", h.GetUser, plugin.Auth()),
-		plugin.GET("/sys/users/:pk/roles", "Get user roles", h.GetUserRoles, plugin.Auth()),
-		plugin.GET("/sys/users", "List users", h.ListUsers, plugin.Auth()),
+		plugin.GET("/sys/users/:pk", "Get user", h.GetUser, plugin.Auth(), plugin.Perm("sys:user:view")),
+		plugin.GET("/sys/users/:pk/roles", "Get user roles", h.GetUserRoles, plugin.Auth(), plugin.Perm("sys:user:view")),
+		plugin.GET("/sys/users", "List users", h.ListUsers, plugin.Auth(), plugin.Perm("sys:user:view")),
 		plugin.POST("/sys/users", "Create user", h.CreateUser, plugin.Superuser()),
 		plugin.PUT("/sys/users/me/password", "Update current user password", h.UpdateCurrentUserPassword, plugin.Auth()),
 		plugin.PUT("/sys/users/me/nickname", "Update current user nickname", h.UpdateCurrentUserNickname, plugin.Auth()),
@@ -33,11 +33,11 @@ func UserRoutes(h Handler) []plugin.Route {
 
 func RoleRoutes(h Handler) []plugin.Route {
 	return []plugin.Route{
-		plugin.GET("/sys/roles/all", "Get all roles", h.GetAllRoles, plugin.Auth()),
-		plugin.GET("/sys/roles/:pk/menus", "Get role menus", h.GetRoleMenus, plugin.Auth()),
-		plugin.GET("/sys/roles/:pk/scopes", "Get role scopes", h.GetRoleScopes, plugin.Auth()),
-		plugin.GET("/sys/roles/:pk", "Get role", h.GetRole, plugin.Auth()),
-		plugin.GET("/sys/roles", "List roles", h.ListRoles, plugin.Auth()),
+		plugin.GET("/sys/roles/all", "Get all roles", h.GetAllRoles, plugin.Auth(), plugin.Perm("sys:role:view")),
+		plugin.GET("/sys/roles/:pk/menus", "Get role menus", h.GetRoleMenus, plugin.Auth(), plugin.Perm("sys:role:view")),
+		plugin.GET("/sys/roles/:pk/scopes", "Get role scopes", h.GetRoleScopes, plugin.Auth(), plugin.Perm("sys:role:view")),
+		plugin.GET("/sys/roles/:pk", "Get role", h.GetRole, plugin.Auth(), plugin.Perm("sys:role:view")),
+		plugin.GET("/sys/roles", "List roles", h.ListRoles, plugin.Auth(), plugin.Perm("sys:role:view")),
 		plugin.POST("/sys/roles", "Create role", h.CreateRole, plugin.Auth(), plugin.Perm("sys:role:add")),
 		plugin.PUT("/sys/roles/:pk", "Update role", h.UpdateRole, plugin.Auth(), plugin.Perm("sys:role:edit")),
 		plugin.PUT("/sys/roles/:pk/menus", "Update role menus", h.UpdateRoleMenus, plugin.Auth(), plugin.Perm("sys:role:menu:edit")),
@@ -49,8 +49,8 @@ func RoleRoutes(h Handler) []plugin.Route {
 func MenuRoutes(h Handler) []plugin.Route {
 	return []plugin.Route{
 		plugin.GET("/sys/menus/sidebar", "Sidebar menus", h.SidebarMenus, plugin.Auth()),
-		plugin.GET("/sys/menus/:pk", "Get menu", h.GetMenu, plugin.Auth()),
-		plugin.GET("/sys/menus", "List menus", h.ListMenus, plugin.Auth()),
+		plugin.GET("/sys/menus/:pk", "Get menu", h.GetMenu, plugin.Auth(), plugin.Perm("sys:menu:view")),
+		plugin.GET("/sys/menus", "List menus", h.ListMenus, plugin.Auth(), plugin.Perm("sys:menu:view")),
 		plugin.POST("/sys/menus", "Create menu", h.CreateMenu, plugin.Auth(), plugin.Perm("sys:menu:add")),
 		plugin.PUT("/sys/menus/:pk", "Update menu", h.UpdateMenu, plugin.Auth(), plugin.Perm("sys:menu:edit")),
 		plugin.DELETE("/sys/menus/:pk", "Delete menu", h.DeleteMenu, plugin.Auth(), plugin.Perm("sys:menu:del")),
@@ -59,8 +59,8 @@ func MenuRoutes(h Handler) []plugin.Route {
 
 func DeptRoutes(h Handler) []plugin.Route {
 	return []plugin.Route{
-		plugin.GET("/sys/depts/:pk", "Get dept", h.GetDept, plugin.Auth()),
-		plugin.GET("/sys/depts", "List depts", h.ListDepts, plugin.Auth()),
+		plugin.GET("/sys/depts/:pk", "Get dept", h.GetDept, plugin.Auth(), plugin.Perm("sys:dept:view")),
+		plugin.GET("/sys/depts", "List depts", h.ListDepts, plugin.Auth(), plugin.Perm("sys:dept:view")),
 		plugin.POST("/sys/depts", "Create dept", h.CreateDept, plugin.Auth(), plugin.Perm("sys:dept:add")),
 		plugin.PUT("/sys/depts/:pk", "Update dept", h.UpdateDept, plugin.Auth(), plugin.Perm("sys:dept:edit")),
 		plugin.DELETE("/sys/depts/:pk", "Delete dept", h.DeleteDept, plugin.Auth(), plugin.Perm("sys:dept:del")),
@@ -69,12 +69,12 @@ func DeptRoutes(h Handler) []plugin.Route {
 
 func DataRuleRoutes(h Handler) []plugin.Route {
 	return []plugin.Route{
-		plugin.GET("/sys/data-rules/models", "Data rule models", h.DataRuleModels, plugin.Auth()),
-		plugin.GET("/sys/data-rules/models/:model/columns", "Data rule model columns", h.DataRuleModelColumns, plugin.Auth()),
-		plugin.GET("/sys/data-rules/value-template-variables", "Data rule value template variables", h.DataRuleValueTemplateVariables, plugin.Auth()),
-		plugin.GET("/sys/data-rules/all", "Get all data rules", h.GetAllDataRules, plugin.Auth()),
-		plugin.GET("/sys/data-rules/:pk", "Get data rule", h.GetDataRule, plugin.Auth()),
-		plugin.GET("/sys/data-rules", "List data rules", h.ListDataRules, plugin.Auth()),
+		plugin.GET("/sys/data-rules/models", "Data rule models", h.DataRuleModels, plugin.Auth(), plugin.Perm("data:rule:view")),
+		plugin.GET("/sys/data-rules/models/:model/columns", "Data rule model columns", h.DataRuleModelColumns, plugin.Auth(), plugin.Perm("data:rule:view")),
+		plugin.GET("/sys/data-rules/value-template-variables", "Data rule value template variables", h.DataRuleValueTemplateVariables, plugin.Auth(), plugin.Perm("data:rule:view")),
+		plugin.GET("/sys/data-rules/all", "Get all data rules", h.GetAllDataRules, plugin.Auth(), plugin.Perm("data:rule:view")),
+		plugin.GET("/sys/data-rules/:pk", "Get data rule", h.GetDataRule, plugin.Auth(), plugin.Perm("data:rule:view")),
+		plugin.GET("/sys/data-rules", "List data rules", h.ListDataRules, plugin.Auth(), plugin.Perm("data:rule:view")),
 		plugin.POST("/sys/data-rules", "Create data rule", h.CreateDataRule, plugin.Auth(), plugin.Perm("data:rule:add")),
 		plugin.PUT("/sys/data-rules/:pk", "Update data rule", h.UpdateDataRule, plugin.Auth(), plugin.Perm("data:rule:edit")),
 		plugin.DELETE("/sys/data-rules", "Delete data rules", h.DeleteDataRules, plugin.Auth(), plugin.Perm("data:rule:del")),
@@ -83,10 +83,10 @@ func DataRuleRoutes(h Handler) []plugin.Route {
 
 func DataScopeRoutes(h Handler) []plugin.Route {
 	return []plugin.Route{
-		plugin.GET("/sys/data-scopes/all", "Get all data scopes", h.GetAllDataScopes, plugin.Auth()),
-		plugin.GET("/sys/data-scopes/:pk/rules", "Get data scope rules", h.GetDataScopeRules, plugin.Auth()),
-		plugin.GET("/sys/data-scopes/:pk", "Get data scope", h.GetDataScope, plugin.Auth()),
-		plugin.GET("/sys/data-scopes", "List data scopes", h.ListDataScopes, plugin.Auth()),
+		plugin.GET("/sys/data-scopes/all", "Get all data scopes", h.GetAllDataScopes, plugin.Auth(), plugin.Perm("data:scope:view")),
+		plugin.GET("/sys/data-scopes/:pk/rules", "Get data scope rules", h.GetDataScopeRules, plugin.Auth(), plugin.Perm("data:scope:view")),
+		plugin.GET("/sys/data-scopes/:pk", "Get data scope", h.GetDataScope, plugin.Auth(), plugin.Perm("data:scope:view")),
+		plugin.GET("/sys/data-scopes", "List data scopes", h.ListDataScopes, plugin.Auth(), plugin.Perm("data:scope:view")),
 		plugin.POST("/sys/data-scopes", "Create data scope", h.CreateDataScope, plugin.Auth(), plugin.Perm("data:scope:add")),
 		plugin.PUT("/sys/data-scopes/:pk", "Update data scope", h.UpdateDataScope, plugin.Auth(), plugin.Perm("data:scope:edit")),
 		plugin.PUT("/sys/data-scopes/:pk/rules", "Update data scope rules", h.UpdateDataScopeRules, plugin.Auth(), plugin.Perm("data:scope:rule:edit")),
@@ -113,10 +113,10 @@ func PluginRoutes(h Handler) []plugin.Route {
 
 func LogRoutes(h Handler) []plugin.Route {
 	return []plugin.Route{
-		plugin.GET("/logs/login", "List login logs", h.ListLoginLogs, plugin.Auth()),
+		plugin.GET("/logs/login", "List login logs", h.ListLoginLogs, plugin.Auth(), plugin.Perm("log:login:view")),
 		plugin.DELETE("/logs/login", "Delete login logs", h.DeleteLoginLogs, plugin.Auth(), plugin.Perm("log:login:del")),
 		plugin.DELETE("/logs/login/all", "Clear login logs", h.DeleteAllLoginLogs, plugin.Auth(), plugin.Perm("log:login:clear")),
-		plugin.GET("/logs/opera", "List operation logs", h.ListOperaLogs, plugin.Auth()),
+		plugin.GET("/logs/opera", "List operation logs", h.ListOperaLogs, plugin.Auth(), plugin.Perm("log:opera:view")),
 		plugin.DELETE("/logs/opera", "Delete operation logs", h.DeleteOperaLogs, plugin.Auth(), plugin.Perm("log:opera:del")),
 		plugin.DELETE("/logs/opera/all", "Clear operation logs", h.DeleteAllOperaLogs, plugin.Auth(), plugin.Perm("log:opera:clear")),
 	}
@@ -125,7 +125,7 @@ func LogRoutes(h Handler) []plugin.Route {
 func MonitorRoutes(h Handler) []plugin.Route {
 	return []plugin.Route{
 		plugin.GET("/monitors/server", "Server monitor", h.ServerMonitor, plugin.Superuser()),
-		plugin.GET("/monitors/redis", "Redis monitor", h.RedisMonitor, plugin.Auth()),
+		plugin.GET("/monitors/redis", "Redis monitor", h.RedisMonitor, plugin.Superuser()),
 		plugin.GET("/monitors/sessions", "Online sessions", h.ListSessions, plugin.Superuser()),
 		plugin.DELETE("/monitors/sessions/:pk", "Delete online session", h.DeleteSession, plugin.Superuser()),
 	}

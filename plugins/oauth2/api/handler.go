@@ -16,12 +16,12 @@ import (
 const (
 	refreshCookieName          = "fba_refresh_token"
 	refreshCookieMaxAgeSeconds = 60 * 60 * 24 * 7
-	defaultCurrentUserID       = 1
 )
 
 type Handler struct {
-	service  *service.Service
-	location adminservice.IPLocationResolver
+	service       *service.Service
+	location      adminservice.IPLocationResolver
+	secureCookies bool
 }
 
 func NewHandler(svc *service.Service) Handler {
@@ -30,13 +30,14 @@ func NewHandler(svc *service.Service) Handler {
 
 type HandlerOptions struct {
 	IPLocationResolver adminservice.IPLocationResolver
+	SecureCookies      bool
 }
 
 func NewHandlerWithOptions(svc *service.Service, opts HandlerOptions) Handler {
 	if svc == nil {
 		svc = service.New(service.Options{})
 	}
-	return Handler{service: svc, location: opts.IPLocationResolver}
+	return Handler{service: svc, location: opts.IPLocationResolver, secureCookies: opts.SecureCookies}
 }
 
 func (h Handler) GetGithubAuthURL(c fiber.Ctx) error {
@@ -71,7 +72,7 @@ func (h Handler) callback(c fiber.Ctx, source string) error {
 	if result.Binding {
 		return c.Redirect().Status(fiber.StatusFound).To(h.service.Settings().FrontendBindingRedirectURI)
 	}
-	setRefreshCookie(c, result.Refresh)
+	h.setRefreshCookie(c, result.Refresh)
 	redirectURL, err := loginRedirectURL(h.service.Settings().FrontendLoginRedirectURI, result.AccessToken, result.SessionUUID)
 	if err != nil {
 		return err
@@ -114,15 +115,17 @@ func loginRedirectURL(base string, accessToken string, sessionUUID string) (stri
 	return parsed.String(), nil
 }
 
-func setRefreshCookie(c fiber.Ctx, value string) {
+func (h Handler) setRefreshCookie(c fiber.Ctx, value string) {
 	if value == "" {
-		value = "fixture-refresh-token"
+		return
 	}
 	c.Cookie(&fiber.Cookie{
 		Name:     refreshCookieName,
 		Value:    value,
 		Path:     "/",
 		HTTPOnly: true,
+		SameSite: fiber.CookieSameSiteLaxMode,
+		Secure:   h.secureCookies || strings.EqualFold(c.Protocol(), "https"),
 		MaxAge:   refreshCookieMaxAgeSeconds,
 		Expires:  time.Now().Add(7 * 24 * time.Hour),
 	})
@@ -146,7 +149,7 @@ func clientIP(c fiber.Ctx) string {
 func currentUserID(c fiber.Ctx) int {
 	user, ok := c.Locals(plugin.CurrentUserLocalKey).(*rbac.CurrentUser)
 	if !ok || user == nil || user.ID <= 0 {
-		return defaultCurrentUserID
+		return 0
 	}
 	return int(user.ID)
 }

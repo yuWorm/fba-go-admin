@@ -19,7 +19,7 @@ func (h Handler) GetUser(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	user, err := h.users.Get(c.RequestCtx(), id)
+	user, err := h.users.GetForUser(c.RequestCtx(), id, currentUser(c))
 	if err != nil {
 		return err
 	}
@@ -31,6 +31,9 @@ func (h Handler) GetUserRoles(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	if err := h.users.EnsureAccessible(c.RequestCtx(), id, currentUser(c)); err != nil {
+		return err
+	}
 	roles, err := h.users.Roles(c.RequestCtx(), id)
 	if err != nil {
 		return err
@@ -40,12 +43,12 @@ func (h Handler) GetUserRoles(c fiber.Ctx) error {
 
 func (h Handler) ListUsers(c fiber.Ctx) error {
 	page, size := pageParams(c)
-	users, err := h.users.List(c.RequestCtx(), repo.UserFilter{
+	users, err := h.users.ListForUser(c.RequestCtx(), repo.UserFilter{
 		Dept:     intPtrQuery(c, "dept"),
 		Username: c.Query("username"),
 		Phone:    c.Query("phone"),
 		Status:   intPtrQuery(c, "status"),
-	}, page, size, "/api/v1/sys/users")
+	}, page, size, "/api/v1/sys/users", currentUser(c))
 	if err != nil {
 		return err
 	}
@@ -131,6 +134,9 @@ func (h Handler) UpdateCurrentUserEmail(c fiber.Ctx) error {
 func (h Handler) DeleteUser(c fiber.Ctx) error {
 	id, err := parseID(c.Params("pk"))
 	if err != nil {
+		return err
+	}
+	if err := h.users.EnsureAccessible(c.RequestCtx(), id, currentUser(c)); err != nil {
 		return err
 	}
 	return mutationSuccess(c, h.users.Delete(c.RequestCtx(), id))
@@ -306,7 +312,7 @@ func (h Handler) GetDept(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	dept, err := h.depts.Get(c.RequestCtx(), id)
+	dept, err := h.depts.GetForUser(c.RequestCtx(), id, currentUser(c))
 	if err != nil {
 		return err
 	}
@@ -331,6 +337,11 @@ func (h Handler) CreateDept(c fiber.Ctx) error {
 	if err := c.Bind().Body(&param); err != nil {
 		return err
 	}
+	if param.ParentID != nil {
+		if err := h.depts.EnsureParentAccessible(c.RequestCtx(), *param.ParentID, currentUser(c)); err != nil {
+			return err
+		}
+	}
 	if err := h.depts.Create(c.RequestCtx(), param); err != nil {
 		return err
 	}
@@ -342,9 +353,17 @@ func (h Handler) UpdateDept(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	if err := h.depts.EnsureAccessible(c.RequestCtx(), id, currentUser(c)); err != nil {
+		return err
+	}
 	var param dto.DeptParam
 	if err := c.Bind().Body(&param); err != nil {
 		return err
+	}
+	if param.ParentID != nil {
+		if err := h.depts.EnsureParentAccessible(c.RequestCtx(), *param.ParentID, currentUser(c)); err != nil {
+			return err
+		}
 	}
 	return mutationSuccess(c, h.depts.Update(c.RequestCtx(), id, param))
 }
@@ -352,6 +371,9 @@ func (h Handler) UpdateDept(c fiber.Ctx) error {
 func (h Handler) DeleteDept(c fiber.Ctx) error {
 	id, err := parseID(c.Params("pk"))
 	if err != nil {
+		return err
+	}
+	if err := h.depts.EnsureAccessible(c.RequestCtx(), id, currentUser(c)); err != nil {
 		return err
 	}
 	return mutationSuccess(c, h.depts.Delete(c.RequestCtx(), id))

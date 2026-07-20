@@ -111,7 +111,7 @@ func TestRuntimeProvidesDatabaseBeforeRegisteringModules(t *testing.T) {
 	provider := newSQLiteProvider(t)
 	module := &dbAwareModule{}
 
-	_, err := adminruntime.NewWithOptions(adminruntime.Options{
+	runtime, err := adminruntime.NewWithOptions(adminruntime.Options{
 		Config: fba.Options{
 			Database: config.DatabaseOptions{Driver: "sqlite", WriteDSN: "file:bootstrap?mode=memory&cache=shared"},
 		},
@@ -126,8 +126,48 @@ func TestRuntimeProvidesDatabaseBeforeRegisteringModules(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewWithOptions() error = %v", err)
 	}
+	t.Cleanup(func() {
+		if err := runtime.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	})
 	if !module.sawDBProvider {
 		t.Fatal("module did not see db.Provider during registration")
+	}
+}
+
+func TestRuntimeExecuteClosesOwnedDatabase(t *testing.T) {
+	app := newFakeApplication()
+	provider := &closingProvider{Provider: newSQLiteProvider(t)}
+	runtime, err := adminruntime.NewWithOptions(adminruntime.Options{
+		Config: fba.Options{
+			Database: config.DatabaseOptions{Driver: "sqlite", WriteDSN: "file:owned?mode=memory&cache=shared"},
+		},
+		Application: app,
+		Register: func(*plugin.Registry) error {
+			return nil
+		},
+		OpenDatabase: func(config.DatabaseOptions) (db.Provider, error) {
+			return provider, nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewWithOptions() error = %v", err)
+	}
+	if err := runtime.Execute(context.Background(), nil); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if provider.closeCalls != 1 {
+		t.Fatalf("database Close() calls = %d, want 1", provider.closeCalls)
+	}
+	if app.shutdownCalls != 1 {
+		t.Fatalf("application Shutdown() calls = %d, want 1", app.shutdownCalls)
+	}
+	if err := runtime.Close(); err != nil {
+		t.Fatalf("second Close() error = %v", err)
+	}
+	if provider.closeCalls != 1 {
+		t.Fatalf("database Close() calls after second close = %d, want 1", provider.closeCalls)
 	}
 }
 
@@ -175,9 +215,10 @@ func (m *configuredModule) Register(ctx plugin.Context) error {
 }
 
 type fakeApplication struct {
-	container *di.Container
-	http      *fiber.App
-	runCalls  int
+	container     *di.Container
+	http          *fiber.App
+	runCalls      int
+	shutdownCalls int
 }
 
 type dbAwareModule struct {
@@ -193,6 +234,19 @@ func (m *dbAwareModule) Register(ctx plugin.Context) error {
 	m.sawDBProvider = ctx.Container().Resolve(&provider) && provider != nil && provider.Write() != nil
 	if m.sawDBProvider {
 		return ctx.Migration(migration.Migration{Scope: "plugin:db-aware", Version: "0001"})
+	}
+	return nil
+}
+
+type closingProvider struct {
+	db.Provider
+	closeCalls int
+}
+
+func (p *closingProvider) Close() error {
+	p.closeCalls++
+	if closer, ok := p.Provider.(db.Closer); ok {
+		return closer.Close()
 	}
 	return nil
 }
@@ -222,6 +276,7 @@ func (a *fakeApplication) RunHTTP(ctx context.Context) error {
 }
 
 func (a *fakeApplication) Shutdown(context.Context) error {
+	a.shutdownCalls++
 	return nil
 }
 

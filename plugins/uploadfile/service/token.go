@@ -11,18 +11,21 @@ import (
 	"time"
 )
 
-func randomHex(bytes int) string {
+func randomHex(bytes int) (string, error) {
 	buf := make([]byte, bytes)
 	if _, err := rand.Read(buf); err != nil {
-		return strconv.FormatInt(time.Now().UnixNano(), 36)
+		return "", err
 	}
-	return hex.EncodeToString(buf)
+	return hex.EncodeToString(buf), nil
 }
 
-func hashPassword(password string) string {
-	salt := randomHex(12)
+func hashPassword(password string) (string, error) {
+	salt, err := randomHex(12)
+	if err != nil {
+		return "", err
+	}
 	sum := sha256.Sum256([]byte(salt + ":" + password))
-	return salt + "$" + base64.RawURLEncoding.EncodeToString(sum[:])
+	return salt + "$" + base64.RawURLEncoding.EncodeToString(sum[:]), nil
 }
 
 func verifyPassword(encoded string, password string) bool {

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -119,7 +120,13 @@ func New(repository repo.Repository, registry *storage.Registry, opts Options) *
 		registry.Add(model.DefaultStorageCode, storage.NewLocal(storage.LocalOptions{}))
 	}
 	if len(opts.TokenSecret) == 0 {
-		opts.TokenSecret = []byte("uploadfile-local-development-secret")
+		// Direct service construction is used by tests and local integrations.
+		// Use a process-local CSPRNG key rather than a repository-wide fallback;
+		// production module wiring supplies the configured JWT secret explicitly.
+		opts.TokenSecret = make([]byte, 32)
+		if _, err := rand.Read(opts.TokenSecret); err != nil {
+			panic("uploadfile: generate token secret: " + err.Error())
+		}
 	}
 	if opts.Now == nil {
 		opts.Now = time.Now
@@ -253,7 +260,10 @@ func (s *Service) Upload(ctx context.Context, input UploadInput) (dto.UploadResu
 	if err != nil {
 		return dto.UploadResult{}, err
 	}
-	uuid := randomHex(16)
+	uuid, err := randomHex(16)
+	if err != nil {
+		return dto.UploadResult{}, err
+	}
 	key := objectKey(storageConfig.Prefix, scene.Code, uuid, ext, s.now())
 	hash := sha256.New()
 	reader := io.TeeReader(input.Reader, hash)
@@ -353,7 +363,10 @@ func (s *Service) CreatePresignedUpload(ctx context.Context, input PresignUpload
 	if err != nil {
 		return dto.PresignedUploadResult{}, err
 	}
-	uuid := randomHex(16)
+	uuid, err := randomHex(16)
+	if err != nil {
+		return dto.PresignedUploadResult{}, err
+	}
 	key := objectKey(storageConfig.Prefix, scene.Code, uuid, ext, s.now())
 	ttl := input.TTL
 	if ttl <= 0 {
@@ -889,13 +902,20 @@ func (s *Service) CreateShare(ctx context.Context, input ShareInput) (dto.ShareD
 	}
 	var passwordHash *string
 	if input.Password != nil && strings.TrimSpace(*input.Password) != "" {
-		hash := hashPassword(*input.Password)
+		hash, err := hashPassword(*input.Password)
+		if err != nil {
+			return dto.ShareDetail{}, err
+		}
 		passwordHash = &hash
+	}
+	token, err := randomHex(18)
+	if err != nil {
+		return dto.ShareDetail{}, err
 	}
 	share, err := s.repo.CreateShare(ctx, repo.CreateShareParam{
 		FileID:       input.FileID,
 		RefID:        input.RefID,
-		Token:        randomHex(18),
+		Token:        token,
 		PasswordHash: passwordHash,
 		ExpiresAt:    input.ExpiresAt,
 		MaxDownloads: input.MaxDownloads,

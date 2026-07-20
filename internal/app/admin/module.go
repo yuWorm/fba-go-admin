@@ -2,11 +2,15 @@ package admin
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
 	adminapi "github.com/yuWorm/fba-go-admin/internal/app/admin/api"
 	adminmigration "github.com/yuWorm/fba-go-admin/internal/app/admin/migration"
 	"github.com/yuWorm/fba-go-admin/internal/app/admin/repo"
 	"github.com/yuWorm/fba-go-admin/internal/app/admin/service"
+	coreauth "github.com/yuWorm/fba-go/core/auth"
+	"github.com/yuWorm/fba-go/core/config"
 	"github.com/yuWorm/fba-go/core/db"
 	"github.com/yuWorm/fba-go/core/plugin"
 	"github.com/yuWorm/fba-go/core/realtime"
@@ -47,16 +51,37 @@ func (Module) Register(ctx plugin.Context) error {
 		if err := ctx.Migration(adminmigration.UserDeletedDefaultMigration(provider)); err != nil {
 			return err
 		}
+		if err := ctx.Migration(adminmigration.SessionSecurityMigration(provider)); err != nil {
+			return err
+		}
+		if err := ctx.Migration(adminmigration.ReadPermissionMigration(provider)); err != nil {
+			return err
+		}
 	}
 	var redisClient service.RedisClient
 	_ = ctx.Container().Resolve(&redisClient)
 	var onlineStore realtime.OnlineStore
+	var tokenService coreauth.TokenService
+	if !ctx.Container().Resolve(&tokenService) || tokenService == nil {
+		if err := validateAdminJWTOptions(ctx.Config().Auth); err != nil {
+			return fmt.Errorf("admin authentication configuration: %w", err)
+		}
+		tokenService = coreauth.NewJWTService(ctx.Config().Auth)
+		if err := ctx.Provide(func() coreauth.TokenService {
+			return tokenService
+		}); err != nil {
+			return err
+		}
+	}
 	_ = ctx.Container().Resolve(&onlineStore)
 	var locationResolver service.IPLocationResolver
 	_ = ctx.Container().Resolve(&locationResolver)
 	if err := ctx.Provide(func() repo.Repository {
 		return repository
 	}); err != nil {
+		return err
+	}
+	if err := ctx.Command(bootstrapAdminCommand(repository)); err != nil {
 		return err
 	}
 
@@ -67,8 +92,14 @@ func (Module) Register(ctx plugin.Context) error {
 		Online:                    onlineStore,
 		IPLocationResolver:        locationResolver,
 		FileUploadBackendResolver: ctx.Container(),
+		TokenService:              tokenService,
 	})
 	if err := ctx.Provide(func() plugin.Authenticator {
+		return handler
+	}); err != nil {
+		return err
+	}
+	if err := ctx.Provide(func() realtime.AccessSessionValidator {
 		return handler
 	}); err != nil {
 		return err
@@ -114,4 +145,14 @@ func (p deferredAdminConfigProvider) current() service.AdminConfigProvider {
 	// The config plugin may register after admin because it extends admin routes.
 	// Until then, admin must keep the same static defaults as the Python runtime.
 	return service.DefaultAdminConfigProvider{}
+}
+
+func validateAdminJWTOptions(options config.AuthOptions) error {
+	if len([]byte(options.JWTSecret)) < 32 {
+		return fmt.Errorf("JWT secret must contain at least 32 bytes")
+	}
+	if strings.TrimSpace(options.JWTIssuer) == "" {
+		return fmt.Errorf("JWT issuer is required")
+	}
+	return nil
 }

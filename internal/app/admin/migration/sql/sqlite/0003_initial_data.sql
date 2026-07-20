@@ -7,7 +7,7 @@ values
 (2, 'page.dashboard.analytics', 'Analytics', '/analytics', 0, 'lucide:area-chart', 1, '/dashboard/analytics/index', null, 1, 1, 1, '', null, 1, '2025-06-26 20:29:06', null),
 (3, 'page.dashboard.workspace', 'Workspace', '/workspace', 1, 'carbon:workspace', 1, '/dashboard/workspace/index', null, 1, 1, 1, '', null, 1, '2025-06-26 20:29:06', null),
 (4, 'page.menu.system', 'System', '/system', 1, 'eos-icons:admin', 0, null, null, 1, 1, 1, '', null, null, '2025-06-26 20:29:06', null),
-(9, 'page.menu.sysUser', 'SysUser', '/system/user', 2, 'ant-design:user-outlined', 1, '/system/user/index', null, 1, 1, 1, '', null, 4, '2025-06-26 20:29:06', null),
+(9, 'page.menu.sysUser', 'SysUser', '/system/user', 2, 'ant-design:user-outlined', 1, '/system/user/index', 'sys:user:view', 1, 1, 1, '', null, 4, '2025-06-26 20:29:06', null),
 (50, 'page.menu.profile', 'Profile', '/profile', 6, 'ant-design:profile-outlined', 1, '/_core/profile/index', null, 1, 0, 1, '', null, null, '2025-06-26 20:29:06', null);
 
 insert into sys_role (id, name, status, is_filter_scopes, remark, created_time, updated_time)
@@ -17,7 +17,7 @@ insert into sys_role_menu (id, role_id, menu_id)
 values (1, 1, 1), (2, 1, 2), (3, 1, 3), (4, 1, 50);
 
 insert into sys_user (id, uuid, username, nickname, password, email, status, is_superuser, is_staff, is_multi_login, avatar, phone, deleted, join_time, last_login_time, last_password_changed_time, dept_id, created_time, updated_time)
-values (1, 'fixture-user', 'admin', '用户88888', '$2b$12$8y2eNucX19VjmZ3tYhBLcOsBwy9w1IjBQE4SSqwMDL5bGQVp2wqS.', 'admin@example.com', 1, true, true, true, null, null, 0, '2025-06-26 20:29:06', '2025-06-26 20:29:06', '2025-06-26 20:29:06', 1, '2025-06-26 20:29:06', null);
+values (1, 'bootstrap-admin', 'admin', '用户88888', '!', 'admin@example.com', 0, true, true, true, null, null, 0, '2025-06-26 20:29:06', '2025-06-26 20:29:06', '2025-06-26 20:29:06', 1, '2025-06-26 20:29:06', null);
 
 insert into sys_user_role (id, user_id, role_id)
 values (1, 1, 1);

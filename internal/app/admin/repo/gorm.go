@@ -160,6 +160,10 @@ func (r *GORMRepository) ListUsers(ctx context.Context, filter UserFilter, page 
 	if filter.Status != nil {
 		query = query.Where("status = ?", *filter.Status)
 	}
+	if filter.RestrictData {
+		clause, args := userDataPredicateClause(filter.DataPredicates)
+		query = query.Where(clause, args...)
+	}
 	return paginateGORM[model.User](query.Order("id DESC"), page, size)
 }
 
@@ -304,6 +308,18 @@ func (r *GORMRepository) DeleteUser(ctx context.Context, id int) error {
 		})
 		return rowsError(result)
 	})
+}
+func (r *GORMRepository) ActivateBootstrapAdmin(ctx context.Context, id int, passwordHash string, changedAt time.Time) error {
+	result := r.provider.Write().WithContext(ctx).
+		Model(&model.User{}).
+		Where("id = ? AND is_superuser = ? AND status = ? AND password = ?", id, true, 0, "!").
+		Updates(map[string]any{
+			"password":                   passwordHash,
+			"status":                     1,
+			"last_password_changed_time": changedAt,
+			"updated_time":               changedAt,
+		})
+	return rowsError(result)
 }
 
 func (r *GORMRepository) UserRoles(ctx context.Context, userID int) ([]model.Role, error) {
@@ -971,9 +987,27 @@ func (r *GORMRepository) GetSession(ctx context.Context, userID int, sessionUUID
 	err := r.provider.Read().WithContext(ctx).Where("id = ? AND session_uuid = ?", userID, sessionUUID).First(&item).Error
 	return item, mapGORMError(err)
 }
+func (r *GORMRepository) GetSessionByRefreshTokenHash(ctx context.Context, refreshTokenHash string) (model.Session, error) {
+	var item model.Session
+	err := r.provider.Read().WithContext(ctx).Where("refresh_token_hash = ?", refreshTokenHash).First(&item).Error
+	return item, mapGORMError(err)
+}
 
 func (r *GORMRepository) UpsertSession(ctx context.Context, session model.Session) error {
 	return r.provider.Write().WithContext(ctx).Save(&session).Error
+}
+func (r *GORMRepository) RotateRefreshSession(ctx context.Context, refreshTokenHash string, now time.Time, replacement model.Session) error {
+	return r.provider.Write().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		result := tx.Where(
+			"refresh_token_hash = ? AND refresh_expire_time > ?",
+			refreshTokenHash,
+			now,
+		).Delete(&model.Session{})
+		if err := rowsError(result); err != nil {
+			return err
+		}
+		return tx.Create(&replacement).Error
+	})
 }
 
 func (r *GORMRepository) DeleteSession(ctx context.Context, userID int, sessionUUID string) error {

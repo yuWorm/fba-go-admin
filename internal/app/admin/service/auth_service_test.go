@@ -26,7 +26,7 @@ import (
 func TestAuthenticateReturnsTokenInvalidWhenSessionUserIsMissing(t *testing.T) {
 	ctx := context.Background()
 	sessionUUID := "orphan-session"
-	tokenService := coreauth.NewJWTService(config.AuthOptions{AccessTokenTTL: time.Hour})
+	tokenService := coreauth.NewJWTService(testAuthOptions())
 	token, err := tokenService.CreateAccessToken(ctx, 999, sessionUUID, nil)
 	if err != nil {
 		t.Fatalf("CreateAccessToken() error = %v", err)
@@ -37,10 +37,11 @@ func TestAuthenticateReturnsTokenInvalidWhenSessionUserIsMissing(t *testing.T) {
 			SessionUUID: sessionUUID,
 			Username:    "missing",
 			Status:      1,
+			AccessToken: token.Token,
 			ExpireTime:  time.Now().Add(time.Hour),
 		}},
 	})
-	authService := service.NewAuthService(repository)
+	authService := service.NewAuthServiceWithOptions(repository, service.AuthServiceOptions{TokenService: tokenService})
 
 	_, err = authService.Authenticate(ctx, "Bearer "+token.Token)
 
@@ -53,10 +54,37 @@ func TestAuthenticateReturnsTokenInvalidWhenSessionUserIsMissing(t *testing.T) {
 	}
 }
 
+func TestValidateRealtimeSessionRejectsLoggedOutSession(t *testing.T) {
+	ctx := context.Background()
+	repository := repo.NewMemoryRepository(repo.SeedData())
+	bootstrapAdminRepository(t, repository)
+	authService := service.NewAuthServiceWithOptions(repository, service.AuthServiceOptions{
+		Auth: testAuthOptions(),
+		ConfigProvider: service.StaticAdminConfigProvider{
+			Login: service.LoginConfig{CaptchaEnabled: false},
+		},
+	})
+	token, _, err := authService.Login(ctx, dto.AuthLoginParam{Username: "admin", Password: serviceAdminPassword}, service.RequestMetadata{})
+	if err != nil {
+		t.Fatalf("Login() error = %v", err)
+	}
+	if err := authService.ValidateRealtimeSession(ctx, 1, token.SessionUUID, token.AccessToken); err != nil {
+		t.Fatalf("ValidateRealtimeSession() error = %v", err)
+	}
+	if err := authService.Logout(ctx, "Bearer "+token.AccessToken); err != nil {
+		t.Fatalf("Logout() error = %v", err)
+	}
+	if err := authService.ValidateRealtimeSession(ctx, 1, token.SessionUUID, token.AccessToken); err == nil {
+		t.Fatal("ValidateRealtimeSession() error = nil after logout")
+	}
+}
+
 func TestLoginSkipsCaptchaWhenDynamicConfigDisablesIt(t *testing.T) {
 	ctx := context.Background()
 	repository := repo.NewMemoryRepository(repo.SeedData())
+	bootstrapAdminRepository(t, repository)
 	authService := service.NewAuthServiceWithOptions(repository, service.AuthServiceOptions{
+		Auth: testAuthOptions(),
 		ConfigProvider: service.StaticAdminConfigProvider{
 			Login: service.LoginConfig{CaptchaEnabled: false},
 		},
@@ -64,7 +92,7 @@ func TestLoginSkipsCaptchaWhenDynamicConfigDisablesIt(t *testing.T) {
 
 	_, _, err := authService.Login(ctx, dto.AuthLoginParam{
 		Username: "admin",
-		Password: "admin",
+		Password: serviceAdminPassword,
 		UUID:     "missing-captcha",
 		Captcha:  "wrong",
 	}, service.RequestMetadata{})
@@ -107,7 +135,9 @@ func TestLoginCaptchaAndLockUseRedisWhenAvailable(t *testing.T) {
 	ctx := context.Background()
 	redisClient := newFakeAdminRedis()
 	repository := repo.NewMemoryRepository(repo.SeedData())
+	bootstrapAdminRepository(t, repository)
 	authService := service.NewAuthServiceWithOptions(repository, service.AuthServiceOptions{
+		Auth:  testAuthOptions(),
 		Redis: redisClient,
 		ConfigProvider: service.StaticAdminConfigProvider{
 			Login: service.LoginConfig{CaptchaEnabled: true, CaptchaExpire: 5 * time.Minute},
@@ -131,12 +161,22 @@ func TestLoginCaptchaAndLockUseRedisWhenAvailable(t *testing.T) {
 		t.Fatalf("redis captcha = %q ok %v, want 4-digit code true", code, ok)
 	}
 
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
+		if i > 0 {
+			captcha, err = authService.Captcha(ctx)
+			if err != nil {
+				t.Fatalf("Captcha() error = %v", err)
+			}
+			code, ok = redisClient.value("fba:login:captcha:" + captcha.UUID)
+			if !ok {
+				t.Fatalf("redis captcha %q missing", captcha.UUID)
+			}
+		}
 		_, _, err = authService.Login(ctx, dto.AuthLoginParam{
 			Username: "admin",
 			Password: "bad-password",
-			UUID:     "fixture-captcha",
-			Captcha:  "1234",
+			UUID:     captcha.UUID,
+			Captcha:  code,
 		}, service.RequestMetadata{})
 	}
 	if err == nil || !strings.Contains(err.Error(), "登录失败次数过多") {
@@ -150,8 +190,11 @@ func TestLoginCaptchaAndLockUseRedisWhenAvailable(t *testing.T) {
 func TestCaptchaReturnsPureBase64PNGAndStoresGeneratedCode(t *testing.T) {
 	ctx := context.Background()
 	redisClient := newFakeAdminRedis()
-	authService := service.NewAuthServiceWithOptions(repo.NewMemoryRepository(repo.SeedData()), service.AuthServiceOptions{
+	repository := repo.NewMemoryRepository(repo.SeedData())
+	bootstrapAdminRepository(t, repository)
+	authService := service.NewAuthServiceWithOptions(repository, service.AuthServiceOptions{
 		Redis: redisClient,
+		Auth:  testAuthOptions(),
 		ConfigProvider: service.StaticAdminConfigProvider{
 			Login: service.LoginConfig{CaptchaEnabled: true, CaptchaExpire: 5 * time.Minute},
 		},
@@ -178,7 +221,7 @@ func TestCaptchaReturnsPureBase64PNGAndStoresGeneratedCode(t *testing.T) {
 
 	_, _, err = authService.Login(ctx, dto.AuthLoginParam{
 		Username: "admin",
-		Password: "admin",
+		Password: serviceAdminPassword,
 		UUID:     captcha.UUID,
 		Captcha:  code,
 	}, service.RequestMetadata{})
@@ -324,6 +367,17 @@ func (r *fakeAdminRedis) Get(_ context.Context, key string) *redis.StringCmd {
 	return redis.NewStringResult(value, nil)
 }
 
+func (r *fakeAdminRedis) GetDel(_ context.Context, key string) *redis.StringCmd {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	value, ok := r.values[key]
+	if !ok {
+		return redis.NewStringResult("", redis.Nil)
+	}
+	delete(r.values, key)
+	return redis.NewStringResult(value, nil)
+}
+
 func (r *fakeAdminRedis) Set(_ context.Context, key string, value any, _ time.Duration) *redis.StatusCmd {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -386,6 +440,15 @@ func valueString(value any) string {
 	}
 }
 
+const serviceAdminPassword = "ServiceAdmin123!"
+
+func bootstrapAdminRepository(t *testing.T, repository repo.Repository) {
+	t.Helper()
+	if err := service.BootstrapAdmin(context.Background(), repository, "admin", serviceAdminPassword); err != nil {
+		t.Fatalf("BootstrapAdmin() error = %v", err)
+	}
+}
+
 func isDigitCode(value string, length int) bool {
 	if len(value) != length {
 		return false
@@ -396,6 +459,15 @@ func isDigitCode(value string, length int) bool {
 		}
 	}
 	return true
+}
+
+func testAuthOptions() config.AuthOptions {
+	return config.AuthOptions{
+		JWTSecret:       "0123456789abcdef0123456789abcdef",
+		JWTIssuer:       "admin-service-test",
+		AccessTokenTTL:  time.Hour,
+		RefreshTokenTTL: 24 * time.Hour,
+	}
 }
 
 type fakeLocationResolver struct {

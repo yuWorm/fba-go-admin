@@ -1,6 +1,6 @@
 insert into sys_menu (id, title, name, path, sort, icon, type, component, perms, status, display, cache, link, remark, parent_id, created_time, updated_time)
 values
-(55, 'dict.menu', 'PluginDict', '/plugins/dict', 8, 'fluent-mdl2:dictionary', 1, '/plugins/dict/views/index', null, 1, 1, 1, '', null, (select id from sys_menu where name = 'System'), '2025-06-26 20:29:06', null),
+(55, 'dict.menu', 'PluginDict', '/plugins/dict', 8, 'fluent-mdl2:dictionary', 1, '/plugins/dict/views/index', 'dict:type:view,dict:data:view', 1, 1, 1, '', null, (select id from sys_menu where name = 'System'), '2025-06-26 20:29:06', null),
 (56, '新增类型', 'AddDictType', null, 0, null, 2, null, 'dict:type:add', 1, 0, 1, '', null, 55, '2025-06-26 20:29:06', null),
 (57, '修改类型', 'EditDictType', null, 0, null, 2, null, 'dict:type:edit', 1, 0, 1, '', null, 55, '2025-06-26 20:29:06', null),
 (58, '删除类型', 'DeleteDictType', null, 0, null, 2, null, 'dict:type:del', 1, 0, 1, '', null, 55, '2025-06-26 20:29:06', null),

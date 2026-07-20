@@ -2,9 +2,12 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"sync"
+	"time"
 
 	fba "github.com/yuWorm/fba-go"
 	adminservice "github.com/yuWorm/fba-go-admin/internal/app/admin/service"
@@ -30,11 +33,15 @@ type Options struct {
 }
 
 type Runtime struct {
-	config        fba.Options
-	application   fba.Application
-	pluginContext *plugin.RuntimeContext
-	out           io.Writer
-	err           io.Writer
+	config         fba.Options
+	application    fba.Application
+	pluginContext  *plugin.RuntimeContext
+	out            io.Writer
+	err            io.Writer
+	ownedDatabase  db.Provider
+	locationCloser adminservice.IPLocationResolverCloser
+	closeOnce      sync.Once
+	closeErr       error
 }
 
 func New() (*Runtime, error) {
@@ -45,7 +52,7 @@ func New() (*Runtime, error) {
 	return NewWithOptions(Options{Config: opts})
 }
 
-func NewWithOptions(opts Options) (*Runtime, error) {
+func NewWithOptions(opts Options) (result *Runtime, err error) {
 	cfg := opts.Config.WithDefaults()
 	locationResolver, err := adminservice.NewIPLocationResolver(cfg.IPLocation)
 	if err != nil {
@@ -61,14 +68,34 @@ func NewWithOptions(opts Options) (*Runtime, error) {
 	if newApplication == nil {
 		newApplication = fba.NewApplication
 	}
+	ownsApplication := false
 	application := opts.Application
 	if application == nil {
 		created, appErr := newApplication(cfg)
 		if appErr != nil {
+			if locationResolver != nil {
+				locationResolver.Close()
+			}
 			return nil, appErr
 		}
 		application = created
+		ownsApplication = true
 	}
+	var ownedDatabase db.Provider
+	constructionComplete := false
+	defer func() {
+		if constructionComplete {
+			return
+		}
+		if ownedDatabase != nil {
+			err = errors.Join(err, closeDatabaseProvider(ownedDatabase))
+		}
+		if ownsApplication {
+			err = errors.Join(err, application.Shutdown(context.Background()))
+		} else if locationResolver != nil {
+			locationResolver.Close()
+		}
+	}()
 	if opts.Configure != nil {
 		// Project providers must be available before modules select their
 		// repositories, policies, and other overridable dependencies.
@@ -86,7 +113,8 @@ func NewWithOptions(opts Options) (*Runtime, error) {
 				return nil, err
 			}
 		}
-		if err := provideDatabase(application.Container(), cfg.Database, opts.OpenDatabase); err != nil {
+		ownedDatabase, err = provideDatabase(application.Container(), cfg.Database, opts.OpenDatabase)
+		if err != nil {
 			return nil, err
 		}
 		registry := plugin.NewRegistry()
@@ -117,17 +145,23 @@ func NewWithOptions(opts Options) (*Runtime, error) {
 	if errOut == nil {
 		errOut = os.Stderr
 	}
-	return &Runtime{
+	result = &Runtime{
 		config:        cfg,
 		application:   application,
 		pluginContext: pluginContext,
 		out:           out,
 		err:           errOut,
-	}, nil
+		ownedDatabase: ownedDatabase,
+	}
+	if !ownsApplication {
+		result.locationCloser = locationResolver
+	}
+	constructionComplete = true
+	return result, nil
 }
 
 func (r *Runtime) Execute(ctx context.Context, args []string) error {
-	return command.Execute(ctx, command.ExecuteOptions{
+	executeErr := command.Execute(ctx, command.ExecuteOptions{
 		Use:            "admin",
 		Short:          r.config.App.Name,
 		Runtime:        r,
@@ -136,6 +170,22 @@ func (r *Runtime) Execute(ctx context.Context, args []string) error {
 		Out:            r.out,
 		Err:            r.err,
 	}, args)
+	return errors.Join(executeErr, r.Close())
+}
+
+func (r *Runtime) Close() error {
+	r.closeOnce.Do(func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		r.closeErr = r.application.Shutdown(shutdownCtx)
+		if r.ownedDatabase != nil {
+			r.closeErr = errors.Join(r.closeErr, closeDatabaseProvider(r.ownedDatabase))
+		}
+		if r.locationCloser != nil {
+			r.locationCloser.Close()
+		}
+	})
+	return r.closeErr
 }
 
 func (r *Runtime) Container() *di.Container {
@@ -192,7 +242,7 @@ func (r *Runtime) runMigrations(ctx context.Context) error {
 		return err
 	}
 	store := migration.NewGORMStore(provider.Write())
-	runner := migration.NewRunner(store, migration.NoopLock{})
+	runner := migration.NewRunner(store, migration.NewGORMAdvisoryLock(provider.Write(), "fba-go-admin:migrations"))
 	return runner.Run(ctx, r.pluginContext.Migrations())
 }
 
@@ -231,20 +281,30 @@ func (r *Runtime) databaseProvider() (db.Provider, error) {
 	return nil, fmt.Errorf("database provider is required")
 }
 
-func provideDatabase(container *di.Container, opts config.DatabaseOptions, open func(config.DatabaseOptions) (db.Provider, error)) error {
+func provideDatabase(container *di.Container, opts config.DatabaseOptions, open func(config.DatabaseOptions) (db.Provider, error)) (db.Provider, error) {
 	if opts.Driver == "" && opts.WriteDSN == "" {
-		return nil
+		return nil, nil
 	}
 	if open == nil {
 		open = db.Open
 	}
 	provider, err := open(opts)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// Register the DB before modules run, because modules attach DB migrations
 	// only when they can resolve a database provider from the container.
-	return container.Provide(func() db.Provider {
+	if err := container.Provide(func() db.Provider {
 		return provider
-	})
+	}); err != nil {
+		return nil, errors.Join(err, closeDatabaseProvider(provider))
+	}
+	return provider, nil
+}
+
+func closeDatabaseProvider(provider db.Provider) error {
+	if closer, ok := provider.(db.Closer); ok {
+		return closer.Close()
+	}
+	return nil
 }

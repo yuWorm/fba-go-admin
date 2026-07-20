@@ -8,6 +8,13 @@ import (
 	"github.com/yuWorm/fba-go/core/redisx"
 )
 
+const releaseLeaderLeaseScript = `
+if redis.call("GET", KEYS[1]) == ARGV[1] then
+	return redis.call("DEL", KEYS[1])
+end
+return 0
+`
+
 type LeaderLease interface {
 	Acquire(context.Context) (bool, error)
 	Release(context.Context) error
@@ -32,7 +39,7 @@ type RedisLeaderLease struct {
 
 type redisLeaseClient interface {
 	SetNX(ctx context.Context, key string, value any, expiration time.Duration) *redis.BoolCmd
-	Del(ctx context.Context, keys ...string) *redis.IntCmd
+	Eval(ctx context.Context, script string, keys []string, args ...any) *redis.Cmd
 }
 
 func NewRedisLeaderLease(client redisx.RedisClient, key string, value string, ttl time.Duration) RedisLeaderLease {
@@ -54,5 +61,5 @@ func (l RedisLeaderLease) Release(ctx context.Context) error {
 	if l.client == nil || l.key == "" {
 		return nil
 	}
-	return l.client.Del(ctx, l.key).Err()
+	return l.client.Eval(ctx, releaseLeaderLeaseScript, []string{l.key}, l.value).Err()
 }

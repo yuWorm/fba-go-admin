@@ -189,6 +189,9 @@ func (r *MemoryRepository) ListUsers(_ context.Context, filter UserFilter, page 
 		if filter.Status != nil && item.Status != *filter.Status {
 			continue
 		}
+		if filter.RestrictData && !MatchesUserDataPredicates(item, filter.DataPredicates) {
+			continue
+		}
 		items = append(items, item)
 	}
 	sortUsers(items)
@@ -320,6 +323,22 @@ func (r *MemoryRepository) ResetUserPassword(_ context.Context, id int, password
 			r.users[i].LastPasswordChangedTime = &now
 			return nil
 		}
+	}
+	return ErrNotFound
+}
+func (r *MemoryRepository) ActivateBootstrapAdmin(_ context.Context, id int, passwordHash string, changedAt time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := range r.users {
+		user := &r.users[i]
+		if user.ID != id || !user.IsSuperuser || user.Status != 0 || user.Password != "!" {
+			continue
+		}
+		user.Password = passwordHash
+		user.Status = 1
+		user.LastPasswordChangedTime = &changedAt
+		user.UpdatedTime = &changedAt
+		return nil
 	}
 	return ErrNotFound
 }
@@ -1251,6 +1270,16 @@ func (r *MemoryRepository) GetSession(_ context.Context, userID int, sessionUUID
 	}
 	return model.Session{}, ErrNotFound
 }
+func (r *MemoryRepository) GetSessionByRefreshTokenHash(_ context.Context, refreshTokenHash string) (model.Session, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, item := range r.sessions {
+		if item.RefreshTokenHash != nil && *item.RefreshTokenHash == refreshTokenHash {
+			return item, nil
+		}
+	}
+	return model.Session{}, ErrNotFound
+}
 
 func (r *MemoryRepository) UpsertSession(_ context.Context, session model.Session) error {
 	r.mu.Lock()
@@ -1263,6 +1292,22 @@ func (r *MemoryRepository) UpsertSession(_ context.Context, session model.Sessio
 	}
 	r.sessions = append(r.sessions, session)
 	return nil
+}
+func (r *MemoryRepository) RotateRefreshSession(_ context.Context, refreshTokenHash string, now time.Time, replacement model.Session) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := range r.sessions {
+		item := r.sessions[i]
+		if item.RefreshTokenHash == nil ||
+			*item.RefreshTokenHash != refreshTokenHash ||
+			item.RefreshExpireTime == nil ||
+			!item.RefreshExpireTime.After(now) {
+			continue
+		}
+		r.sessions[i] = replacement
+		return nil
+	}
+	return ErrNotFound
 }
 
 func (r *MemoryRepository) DeleteSession(_ context.Context, userID int, sessionUUID string) error {

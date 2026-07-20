@@ -4,14 +4,14 @@ import "github.com/yuWorm/fba-go/core/plugin"
 
 func Routes(h Handler) []plugin.Route {
 	return []plugin.Route{
-		plugin.GET("/tasks/registered", "Registered tasks", h.RegisteredTasks, plugin.Auth()),
+		plugin.GET("/tasks/registered", "Registered tasks", h.RegisteredTasks, plugin.Auth(), plugin.Perm("sys:task:view")),
 		plugin.DELETE("/tasks/:task_id/cancel", "Cancel task", h.CancelTask, plugin.Auth(), plugin.Perm("sys:task:revoke")),
-		plugin.GET("/task-results/:pk", "Task result detail", h.GetTaskResult, plugin.Auth()),
-		plugin.GET("/task-results", "List task results", h.ListTaskResults, plugin.Auth()),
+		plugin.GET("/task-results/:pk", "Task result detail", h.GetTaskResult, plugin.Auth(), plugin.Perm("sys:task:view")),
+		plugin.GET("/task-results", "List task results", h.ListTaskResults, plugin.Auth(), plugin.Perm("sys:task:view")),
 		plugin.DELETE("/task-results", "Delete task results", h.DeleteTaskResults, plugin.Auth(), plugin.Perm("sys:task:del")),
-		plugin.GET("/schedulers/all", "All schedulers", h.AllSchedulers, plugin.Auth()),
-		plugin.GET("/schedulers/:pk", "Scheduler detail", h.GetScheduler, plugin.Auth()),
-		plugin.GET("/schedulers", "List schedulers", h.ListSchedulers, plugin.Auth()),
+		plugin.GET("/schedulers/all", "All schedulers", h.AllSchedulers, plugin.Auth(), plugin.Perm("sys:task:view")),
+		plugin.GET("/schedulers/:pk", "Scheduler detail", h.GetScheduler, plugin.Auth(), plugin.Perm("sys:task:view")),
+		plugin.GET("/schedulers", "List schedulers", h.ListSchedulers, plugin.Auth(), plugin.Perm("sys:task:view")),
 		plugin.POST("/schedulers", "Create scheduler", h.CreateScheduler, plugin.Auth(), plugin.Perm("sys:task:add")),
 		plugin.PUT("/schedulers/:pk", "Update scheduler", h.UpdateScheduler, plugin.Auth(), plugin.Perm("sys:task:edit")),
 		plugin.PUT("/schedulers/:pk/status", "Update scheduler status", h.UpdateSchedulerStatus, plugin.Auth(), plugin.Perm("sys:task:edit")),

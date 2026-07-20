@@ -3,6 +3,9 @@ package service
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
 	"encoding/hex"
 	stderrors "errors"
 	"fmt"
@@ -25,14 +28,12 @@ import (
 )
 
 const (
-	defaultCaptchaCode    = "1234"
-	defaultSessionUUID    = "fixture-session"
-	accessTokenTTL        = 2 * time.Hour
-	refreshTokenTTL       = 7 * 24 * time.Hour
-	loginLogFail          = 0
-	loginLogSuccess       = 1
-	loginSuccessMsg       = "登录成功"
-	oauth2LoginSuccessMsg = "OAuth2 登录成功"
+	defaultAccessTokenTTL  = 2 * time.Hour
+	defaultRefreshTokenTTL = 7 * 24 * time.Hour
+	loginLogFail           = 0
+	loginLogSuccess        = 1
+	loginSuccessMsg        = "登录成功"
+	oauth2LoginSuccessMsg  = "OAuth2 登录成功"
 )
 
 type RequestMetadata struct {
@@ -47,21 +48,24 @@ type RequestMetadata struct {
 }
 
 type AuthService struct {
-	repo           repo.Repository
-	tokenService   coreauth.TokenService
-	configProvider AdminConfigProvider
-	redis          RedisClient
-	keys           redisx.Keys
-	mu             sync.Mutex
-	captchas       map[string]string
-	loginFailures  map[int]int
-	userLocks      map[int]time.Time
+	repo            repo.Repository
+	tokenService    coreauth.TokenService
+	refreshTokenTTL time.Duration
+	configProvider  AdminConfigProvider
+	redis           RedisClient
+	keys            redisx.Keys
+	mu              sync.Mutex
+	captchas        map[string]string
+	loginFailures   map[int]int
+	userLocks       map[int]time.Time
 }
 
 type AuthServiceOptions struct {
 	ConfigProvider AdminConfigProvider
 	Redis          RedisClient
 	RedisKeyPrefix string
+	Auth           config.AuthOptions
+	TokenService   coreauth.TokenService
 }
 
 func NewAuthService(repository repo.Repository) *AuthService {
@@ -72,15 +76,27 @@ func NewAuthServiceWithOptions(repository repo.Repository, opts AuthServiceOptio
 	if repository == nil {
 		repository = repo.NewMemoryRepository(repo.SeedData())
 	}
+	tokenService := opts.TokenService
+	if tokenService == nil {
+		if opts.Auth.AccessTokenTTL <= 0 {
+			opts.Auth.AccessTokenTTL = defaultAccessTokenTTL
+		}
+		tokenService = coreauth.NewJWTService(opts.Auth)
+	}
+	refreshTTL := opts.Auth.RefreshTokenTTL
+	if refreshTTL <= 0 {
+		refreshTTL = defaultRefreshTokenTTL
+	}
 	return &AuthService{
-		repo:           repository,
-		tokenService:   coreauth.NewJWTService(config.AuthOptions{AccessTokenTTL: accessTokenTTL}),
-		configProvider: adminConfigProvider(opts.ConfigProvider),
-		redis:          opts.Redis,
-		keys:           redisx.NewKeys(opts.RedisKeyPrefix),
-		captchas:       map[string]string{},
-		loginFailures:  map[int]int{},
-		userLocks:      map[int]time.Time{},
+		repo:            repository,
+		tokenService:    tokenService,
+		refreshTokenTTL: refreshTTL,
+		configProvider:  adminConfigProvider(opts.ConfigProvider),
+		redis:           opts.Redis,
+		keys:            redisx.NewKeys(opts.RedisKeyPrefix),
+		captchas:        map[string]string{},
+		loginFailures:   map[int]int{},
+		userLocks:       map[int]time.Time{},
 	}
 }
 
@@ -93,7 +109,11 @@ func (s *AuthService) Captcha(ctx context.Context) (dto.CaptchaDetail, error) {
 	if err != nil {
 		return dto.CaptchaDetail{}, err
 	}
-	uuid := "captcha-" + randomID()
+	id, err := randomID()
+	if err != nil {
+		return dto.CaptchaDetail{}, authError("验证码创建失败")
+	}
+	uuid := "captcha-" + id
 	if s.redis != nil {
 		if err := s.redis.Set(ctx, s.keys.LoginCaptcha(uuid), code, cfg.CaptchaExpire).Err(); err != nil {
 			return dto.CaptchaDetail{}, err
@@ -135,7 +155,12 @@ func rawCaptchaBase64(image string) string {
 }
 
 func (s *AuthService) Login(ctx context.Context, param dto.AuthLoginParam, meta RequestMetadata) (dto.LoginToken, string, error) {
-	param = defaultLoginParam(param)
+	param.Username = strings.TrimSpace(param.Username)
+	if param.Username == "" || param.Password == "" {
+		err := authError("用户名或密码有误")
+		s.recordLoginLog(ctx, model.User{}, param.Username, loginLogFail, err.Error(), meta)
+		return dto.LoginToken{}, "", err
+	}
 	if err := s.verifyCaptcha(ctx, param.UUID, param.Captcha); err != nil {
 		s.recordLoginLog(ctx, model.User{}, param.Username, loginLogFail, err.Error(), meta)
 		return dto.LoginToken{}, "", err
@@ -149,7 +174,11 @@ func (s *AuthService) Login(ctx context.Context, param dto.AuthLoginParam, meta 
 	if err != nil {
 		return dto.LoginToken{}, "", err
 	}
-	sessionUUID := "session-" + randomID()
+	sessionID, err := randomID()
+	if err != nil {
+		return dto.LoginToken{}, "", authError("令牌创建失败")
+	}
+	sessionUUID := "session-" + sessionID
 	token, refresh, err := s.issueLoginToken(ctx, user, sessionUUID, passwordExpireDaysRemaining, meta)
 	if err != nil {
 		return dto.LoginToken{}, "", err
@@ -158,31 +187,35 @@ func (s *AuthService) Login(ctx context.Context, param dto.AuthLoginParam, meta 
 	return token, refresh, nil
 }
 
-func (s *AuthService) SwaggerLogin(ctx context.Context, username string, password string) (dto.SwaggerToken, error) {
-	if username == "" {
-		username = "admin"
-	}
-	if password == "" {
-		password = "admin"
-	}
+func (s *AuthService) SwaggerLogin(ctx context.Context, username string, password string, meta RequestMetadata) (dto.SwaggerToken, error) {
+	username = strings.TrimSpace(username)
 	user, _, err := s.verifyUser(ctx, username, password)
 	if err != nil {
+		s.recordLoginLog(ctx, model.User{}, username, loginLogFail, err.Error(), meta)
 		return dto.SwaggerToken{}, err
 	}
 	user, err = s.updateUserLoginTime(ctx, user)
 	if err != nil {
 		return dto.SwaggerToken{}, err
 	}
-	sessionUUID := "swagger-" + randomID()
-	access, expiresAt, err := s.issueAccessToken(ctx, user.ID, sessionUUID)
+	sessionID, err := randomID()
+	if err != nil {
+		return dto.SwaggerToken{}, authError("令牌创建失败")
+	}
+	sessionUUID := "session-" + sessionID
+	accessToken, expiresAt, err := s.issueAccessToken(ctx, user.ID, sessionUUID)
 	if err != nil {
 		return dto.SwaggerToken{}, err
 	}
-	if err := s.upsertSession(ctx, user, sessionUUID, access, expiresAt, RequestMetadata{}); err != nil {
+	if err := s.clearOtherSessions(ctx, user, sessionUUID); err != nil {
 		return dto.SwaggerToken{}, err
 	}
+	if err := s.upsertSession(ctx, newSession(user, sessionUUID, accessToken, expiresAt, meta, nil, nil)); err != nil {
+		return dto.SwaggerToken{}, err
+	}
+	s.recordLoginLog(ctx, user, username, loginLogSuccess, loginSuccessMsg, meta)
 	return dto.SwaggerToken{
-		AccessToken: access,
+		AccessToken: accessToken,
 		TokenType:   "Bearer",
 		User:        dto.UserFromModel(user),
 	}, nil
@@ -196,7 +229,11 @@ func (s *AuthService) OAuth2Login(ctx context.Context, user model.User, meta Req
 	if err != nil {
 		return dto.LoginToken{}, "", err
 	}
-	sessionUUID := "session-" + randomID()
+	sessionID, err := randomID()
+	if err != nil {
+		return dto.LoginToken{}, "", authError("令牌创建失败")
+	}
+	sessionUUID := "session-" + sessionID
 	token, refresh, err := s.issueLoginToken(ctx, user, sessionUUID, nil, meta)
 	if err != nil {
 		return dto.LoginToken{}, "", err
@@ -206,11 +243,23 @@ func (s *AuthService) OAuth2Login(ctx context.Context, user model.User, meta Req
 }
 
 func (s *AuthService) Refresh(ctx context.Context, refreshToken string, meta RequestMetadata) (dto.AccessTokenBase, string, error) {
-	userID, sessionUUID, ok := parseToken(refreshToken, "refresh")
-	if !ok {
+	refreshToken = strings.TrimSpace(refreshToken)
+	if refreshToken == "" {
 		return dto.AccessTokenBase{}, "", refreshRequestError("Refresh Token 已过期，请重新登录")
 	}
-	user, err := s.repo.GetUser(ctx, userID)
+	refreshHash := hashRefreshToken(refreshToken)
+	session, err := s.repo.GetSessionByRefreshTokenHash(ctx, refreshHash)
+	if err != nil {
+		if stderrors.Is(err, repo.ErrNotFound) {
+			return dto.AccessTokenBase{}, "", refreshRequestError("Refresh Token 已过期，请重新登录")
+		}
+		return dto.AccessTokenBase{}, "", err
+	}
+	now := time.Now()
+	if session.RefreshExpireTime == nil || !session.RefreshExpireTime.After(now) {
+		return dto.AccessTokenBase{}, "", refreshRequestError("Refresh Token 已过期，请重新登录")
+	}
+	user, err := s.repo.GetUser(ctx, session.ID)
 	if err != nil {
 		if stderrors.Is(err, repo.ErrNotFound) {
 			return dto.AccessTokenBase{}, "", refreshNotFoundError("用户不存在", err)
@@ -220,33 +269,34 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string, meta Req
 	if user.Status != 1 {
 		return dto.AccessTokenBase{}, "", refreshForbiddenError("用户已被锁定, 请联系统管理员")
 	}
-	if err := s.ensureRefreshSessionAllowed(ctx, user, sessionUUID); err != nil {
+	if err := s.ensureRefreshSessionAllowed(ctx, user, session.SessionUUID); err != nil {
 		return dto.AccessTokenBase{}, "", err
 	}
-	session, err := s.repo.GetSession(ctx, userID, sessionUUID)
+	sessionID, err := randomID()
 	if err != nil {
-		if stderrors.Is(err, repo.ErrNotFound) {
-			return dto.AccessTokenBase{}, "", authError("Refresh Token 已过期，请重新登录")
-		}
-		return dto.AccessTokenBase{}, "", err
+		return dto.AccessTokenBase{}, "", authError("令牌创建失败")
 	}
-	newSessionUUID := "session-" + randomID()
+	newSessionUUID := "session-" + sessionID
 	access, expiresAt, err := s.issueAccessToken(ctx, user.ID, newSessionUUID)
 	if err != nil {
 		return dto.AccessTokenBase{}, "", err
 	}
-	refresh, _, err := issueToken("refresh", user.ID, newSessionUUID, refreshTokenTTL)
+	newRefresh, newRefreshHash, refreshExpiresAt, err := issueRefreshToken(s.refreshTokenTTL)
 	if err != nil {
 		return dto.AccessTokenBase{}, "", err
 	}
-	if err := s.replaceRefreshSession(ctx, user, session.SessionUUID, newSessionUUID, access, expiresAt, meta); err != nil {
+	replacement := newSession(user, newSessionUUID, access, expiresAt, meta, &newRefreshHash, &refreshExpiresAt)
+	if err := s.repo.RotateRefreshSession(ctx, refreshHash, now, replacement); err != nil {
+		if stderrors.Is(err, repo.ErrNotFound) {
+			return dto.AccessTokenBase{}, "", refreshRequestError("Refresh Token 已失效，请重新登录")
+		}
 		return dto.AccessTokenBase{}, "", err
 	}
 	return dto.AccessTokenBase{
 		AccessToken:           access,
 		AccessTokenExpireTime: expiresAt.Format(dto.TimeLayout),
 		SessionUUID:           newSessionUUID,
-	}, refresh, nil
+	}, newRefresh, nil
 }
 
 func (s *AuthService) Logout(ctx context.Context, authorization string) error {
@@ -273,22 +323,8 @@ func (s *AuthService) Authenticate(ctx context.Context, authorization string) (*
 		}
 		return nil, authError(accessTokenFailureMessage(authorization))
 	}
-	session, err := s.repo.GetSession(ctx, userID, sessionUUID)
-	if err != nil {
-		if stderrors.Is(err, repo.ErrNotFound) {
-			// Python stores access tokens in Redis; a missing token key after JWT
-			// validation means the token has expired or was removed from the store.
-			return nil, authError("Token 已过期")
-		}
-		return nil, authError("未认证")
-	}
-	if !session.ExpireTime.IsZero() && time.Now().After(session.ExpireTime) {
-		return nil, authError("Token 已过期")
-	}
-	if session.AccessToken != "" && session.AccessToken != accessToken {
-		// Python stores the exact access token in Redis and rejects any other
-		// JWT for the same session_uuid, even when its signature and expiry are valid.
-		return nil, authError("Token 已失效")
+	if err := s.validateAccessSession(ctx, userID, sessionUUID, accessToken); err != nil {
+		return nil, err
 	}
 	user, err := s.repo.GetUser(ctx, userID)
 	if err != nil {
@@ -325,13 +361,48 @@ func (s *AuthService) Authenticate(ctx context.Context, authorization string) (*
 	}, nil
 }
 
+// ValidateRealtimeSession is the server-side half of the Socket.IO handshake.
+// JWT verification alone is insufficient because logout and refresh revoke the
+// persisted session before the signed token's expiry.
+func (s *AuthService) ValidateRealtimeSession(ctx context.Context, userID int64, sessionUUID string, accessToken string) error {
+	if userID <= 0 || int64(int(userID)) != userID {
+		return authError("Token 无效")
+	}
+	return s.validateAccessSession(ctx, int(userID), sessionUUID, accessToken)
+}
+
+func (s *AuthService) validateAccessSession(ctx context.Context, userID int, sessionUUID string, accessToken string) error {
+	session, err := s.repo.GetSession(ctx, userID, sessionUUID)
+	if err != nil {
+		if stderrors.Is(err, repo.ErrNotFound) {
+			// Python stores access tokens in Redis; a missing token key after JWT
+			// validation means the token has expired or was removed from the store.
+			return authError("Token 已过期")
+		}
+		return authError("未认证")
+	}
+	if session.Status != 1 {
+		return authError("Token 已失效")
+	}
+	if !session.ExpireTime.IsZero() && time.Now().After(session.ExpireTime) {
+		return authError("Token 已过期")
+	}
+	// Persisted sessions created by the current runtime always contain the exact
+	// JWT. Requiring a match prevents a separately signed token from borrowing
+	// an existing session_uuid.
+	if session.AccessToken == "" || subtle.ConstantTimeCompare([]byte(session.AccessToken), []byte(accessToken)) != 1 {
+		return authError("Token 已失效")
+	}
+	return nil
+}
+
 func (s *AuthService) Codes(ctx context.Context, user *rbac.CurrentUser) ([]string, error) {
-	if user != nil && !user.IsSuperAdmin {
+	if user == nil {
+		return nil, authError("未认证")
+	}
+	if !user.IsSuperAdmin {
 		return permissionsFromCurrentUser(user), nil
 	}
-	// Runtime /auth/codes always has a current user from plugin.Auth(); nil is
-	// kept as an admin-style fallback for direct handler tests that mount routes
-	// without the auth middleware.
 	menus, err := s.repo.ListMenus(ctx, repo.MenuFilter{})
 	if err != nil {
 		return nil, err
@@ -399,14 +470,14 @@ func (s *AuthService) issueLoginToken(ctx context.Context, user model.User, sess
 	if err != nil {
 		return dto.LoginToken{}, "", err
 	}
-	refresh, _, err := issueToken("refresh", user.ID, sessionUUID, refreshTokenTTL)
+	refresh, refreshHash, refreshExpiresAt, err := issueRefreshToken(s.refreshTokenTTL)
 	if err != nil {
 		return dto.LoginToken{}, "", err
 	}
 	if err := s.clearOtherSessions(ctx, user, sessionUUID); err != nil {
 		return dto.LoginToken{}, "", err
 	}
-	if err := s.upsertSession(ctx, user, sessionUUID, access, expiresAt, meta); err != nil {
+	if err := s.upsertSession(ctx, newSession(user, sessionUUID, access, expiresAt, meta, &refreshHash, &refreshExpiresAt)); err != nil {
 		return dto.LoginToken{}, "", err
 	}
 	return dto.LoginToken{
@@ -420,25 +491,39 @@ func (s *AuthService) issueLoginToken(ctx context.Context, user model.User, sess
 	}, refresh, nil
 }
 
-func (s *AuthService) upsertSession(ctx context.Context, user model.User, sessionUUID string, accessToken string, expiresAt time.Time, meta RequestMetadata) error {
+func (s *AuthService) upsertSession(ctx context.Context, session model.Session) error {
+	return s.repo.UpsertSession(ctx, session)
+}
+
+func newSession(
+	user model.User,
+	sessionUUID string,
+	accessToken string,
+	expiresAt time.Time,
+	meta RequestMetadata,
+	refreshTokenHash *string,
+	refreshExpiresAt *time.Time,
+) model.Session {
 	ip := meta.IP
 	if ip == "" {
 		ip = "127.0.0.1"
 	}
-	return s.repo.UpsertSession(ctx, model.Session{
-		ID:            user.ID,
-		SessionUUID:   sessionUUID,
-		AccessToken:   accessToken,
-		Username:      user.Username,
-		Nickname:      user.Nickname,
-		IP:            ip,
-		OS:            metadataString(meta.OS, unknownClientValue),
-		Browser:       metadataString(meta.Browser, unknownClientValue),
-		Device:        metadataString(meta.Device, unknownClientValue),
-		Status:        user.Status,
-		LastLoginTime: sessionLastLoginTime(user),
-		ExpireTime:    expiresAt,
-	})
+	return model.Session{
+		ID:                user.ID,
+		SessionUUID:       sessionUUID,
+		AccessToken:       accessToken,
+		RefreshTokenHash:  refreshTokenHash,
+		RefreshExpireTime: refreshExpiresAt,
+		Username:          user.Username,
+		Nickname:          user.Nickname,
+		IP:                ip,
+		OS:                metadataString(meta.OS, unknownClientValue),
+		Browser:           metadataString(meta.Browser, unknownClientValue),
+		Device:            metadataString(meta.Device, unknownClientValue),
+		Status:            user.Status,
+		LastLoginTime:     sessionLastLoginTime(user),
+		ExpireTime:        expiresAt,
+	}
 }
 
 func (s *AuthService) updateUserLoginTime(ctx context.Context, user model.User) (model.User, error) {
@@ -457,20 +542,6 @@ func sessionLastLoginTime(user model.User) string {
 	return time.Now().Format(dto.TimeLayout)
 }
 
-func (s *AuthService) replaceRefreshSession(ctx context.Context, user model.User, oldSessionUUID string, newSessionUUID string, accessToken string, expiresAt time.Time, meta RequestMetadata) error {
-	// Python create_new_token deletes the current access/refresh Redis keys and
-	// then creates a fresh access token, whose create_access_token call always
-	// assigns a new session_uuid. The Go compatibility store models those token
-	// keys as online sessions, so refresh must replace the old session row.
-	if err := s.repo.DeleteSession(ctx, user.ID, oldSessionUUID); err != nil {
-		return err
-	}
-	if err := s.clearOtherSessions(ctx, user, newSessionUUID); err != nil {
-		return err
-	}
-	return s.upsertSession(ctx, user, newSessionUUID, accessToken, expiresAt, meta)
-}
-
 func (s *AuthService) issueAccessToken(ctx context.Context, userID int, sessionUUID string) (string, time.Time, error) {
 	token, err := s.tokenService.CreateAccessToken(ctx, int64(userID), sessionUUID, nil)
 	if err != nil {
@@ -482,7 +553,11 @@ func (s *AuthService) issueAccessToken(ctx context.Context, userID int, sessionU
 func (s *AuthService) recordLoginLog(ctx context.Context, user model.User, username string, status int, msg string, meta RequestMetadata) {
 	userUUID := user.UUID
 	if userUUID == "" {
-		userUUID = "login-log-" + randomID()
+		id, err := randomID()
+		if err != nil {
+			return
+		}
+		userUUID = "login-log-" + id
 	}
 	ip := meta.IP
 	if ip == "" {
@@ -678,9 +753,6 @@ func (s *AuthService) verifyCaptcha(ctx context.Context, uuid string, captcha st
 	if !cfg.CaptchaEnabled {
 		return nil
 	}
-	if uuid == "fixture-captcha" && strings.EqualFold(captcha, defaultCaptchaCode) {
-		return nil
-	}
 	if uuid == "" || captcha == "" {
 		return authError("验证码无效")
 	}
@@ -726,35 +798,18 @@ func loginLockError(lockedUntil time.Time) error {
 	return authError(fmt.Sprintf("账号已被锁定，请在 %d 分钟后重试", remainingMinutes))
 }
 
-func defaultLoginParam(param dto.AuthLoginParam) dto.AuthLoginParam {
-	if param.Username == "" {
-		param.Username = "admin"
+func issueRefreshToken(ttl time.Duration) (string, string, time.Time, error) {
+	var tokenBytes [32]byte
+	if _, err := rand.Read(tokenBytes[:]); err != nil {
+		return "", "", time.Time{}, authError("令牌创建失败")
 	}
-	if param.Password == "" {
-		param.Password = "admin"
-	}
-	if param.UUID == "" {
-		param.UUID = "fixture-captcha"
-	}
-	if param.Captcha == "" {
-		param.Captcha = defaultCaptchaCode
-	}
-	return param
+	token := base64.RawURLEncoding.EncodeToString(tokenBytes[:])
+	return token, hashRefreshToken(token), time.Now().Add(ttl), nil
 }
 
-func issueToken(prefix string, userID int, sessionUUID string, ttl time.Duration) (string, time.Time, error) {
-	expiresAt := time.Now().Add(ttl)
-	nonce := randomID()
-	if nonce == "" {
-		return "", time.Time{}, authError("令牌创建失败")
-	}
-	return strings.Join([]string{
-		prefix,
-		strconv.Itoa(userID),
-		sessionUUID,
-		strconv.FormatInt(expiresAt.Unix(), 10),
-		nonce,
-	}, ":"), expiresAt, nil
+func hashRefreshToken(token string) string {
+	digest := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(digest[:])
 }
 
 func (s *AuthService) parseBearerAccessToken(header string) (int, string, string, bool, error) {
@@ -830,24 +885,12 @@ func permissionsFromMenus(menus []model.Menu) []string {
 	return permissions
 }
 
-func parseToken(token string, wantPrefix string) (int, string, bool) {
-	parts := strings.Split(token, ":")
-	if len(parts) < 5 || parts[0] != wantPrefix {
-		return 0, "", false
-	}
-	userID, err := strconv.Atoi(parts[1])
-	if err != nil || parts[2] == "" {
-		return 0, "", false
-	}
-	return userID, parts[2], true
-}
-
-func randomID() string {
-	var buf [8]byte
+func randomID() (string, error) {
+	var buf [16]byte
 	if _, err := rand.Read(buf[:]); err != nil {
-		return strconv.FormatInt(time.Now().UnixNano(), 36)
+		return "", err
 	}
-	return hex.EncodeToString(buf[:])
+	return hex.EncodeToString(buf[:]), nil
 }
 
 func authError(message string) error {

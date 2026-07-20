@@ -1,20 +1,25 @@
 package oauth2_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 	adminplugin "github.com/yuWorm/fba-go-admin/internal/app/admin"
 	adminrepo "github.com/yuWorm/fba-go-admin/internal/app/admin/repo"
+	adminservice "github.com/yuWorm/fba-go-admin/internal/app/admin/service"
 	oauth2plugin "github.com/yuWorm/fba-go-admin/plugins/oauth2"
 	"github.com/yuWorm/fba-go-admin/plugins/oauth2/repo"
 	"github.com/yuWorm/fba-go-admin/plugins/oauth2/service"
+	"github.com/yuWorm/fba-go/core/config"
 	"github.com/yuWorm/fba-go/core/db"
 	"github.com/yuWorm/fba-go/core/di"
 	"github.com/yuWorm/fba-go/core/middleware"
@@ -113,9 +118,9 @@ func TestOAuth2AuthURLBindingCallbackAndUnbindingMatchPython(t *testing.T) {
 		t.Fatalf("google binding state payload = %+v, ok=%v; want binding user 1", payload, ok)
 	}
 
-	resp, _ = requestRaw(t, app, http.MethodGet, "/api/v1/oauth2/google/callback?code=fixture-code&state="+googleState, "", "")
+	resp, raw := requestRaw(t, app, http.MethodGet, "/api/v1/oauth2/google/callback?code=fixture-code&state="+googleState, "", "")
 	if resp.StatusCode != http.StatusFound {
-		t.Fatalf("binding callback status = %d, want 302", resp.StatusCode)
+		t.Fatalf("binding callback status = %d, want 302; body=%s", resp.StatusCode, raw)
 	}
 	if location := resp.Header.Get("Location"); location != "http://localhost:5173/profile" {
 		t.Fatalf("binding callback location = %q, want profile", location)
@@ -141,9 +146,15 @@ func TestOAuth2LoginCallbackIssuesAdminCompatibleToken(t *testing.T) {
 
 	_, body := requestJSON(t, app, http.MethodGet, "/api/v1/oauth2/github", "", "")
 	state := queryParam(t, envelopeString(t, body), "state")
-	resp, _ := requestRaw(t, app, http.MethodGet, "/api/v1/oauth2/github/callback?code=fixture-code&state="+state, "", "")
+	resp, raw := requestRaw(t, app, http.MethodGet, "https://example.test/api/v1/oauth2/github/callback?code=fixture-code&state="+state, "", "")
 	if resp.StatusCode != http.StatusFound {
-		t.Fatalf("login callback status = %d, want 302", resp.StatusCode)
+		t.Fatalf("login callback status = %d, want 302; body=%s", resp.StatusCode, raw)
+	}
+	refreshCookie := strings.ToLower(resp.Header.Get("Set-Cookie"))
+	for _, attribute := range []string{"httponly", "samesite=lax", "secure"} {
+		if !strings.Contains(refreshCookie, attribute) {
+			t.Fatalf("OAuth refresh cookie missing %s: %s", attribute, refreshCookie)
+		}
 	}
 	location := resp.Header.Get("Location")
 	if !strings.HasPrefix(location, "http://localhost:5173/oauth2/callback?") {
@@ -160,6 +171,33 @@ func TestOAuth2LoginCallbackIssuesAdminCompatibleToken(t *testing.T) {
 	current := envelopeMap(t, body)
 	if current["username"] != "fixture_github" {
 		t.Fatalf("current user username = %v, want fixture_github", current["username"])
+	}
+}
+
+func TestOAuth2CallbackConsumesStateBeforeProviderRequest(t *testing.T) {
+	stateStore := service.NewMemoryStateStore()
+	providerErr := errors.New("provider rejected code")
+	provider := &recordingOAuthProvider{err: providerErr}
+	svc := service.New(service.Options{
+		StateStore: stateStore,
+		Providers:  map[string]service.Provider{service.SourceGithub: provider},
+	})
+
+	if _, err := svc.Callback(context.Background(), service.SourceGithub, "code", "missing", adminservice.RequestMetadata{}); err == nil {
+		t.Fatal("Callback(missing state) error = nil")
+	}
+	if provider.calls != 0 {
+		t.Fatalf("provider calls for missing state = %d, want 0", provider.calls)
+	}
+
+	if err := stateStore.Set(context.Background(), "single-use", service.StatePayload{Type: service.AuthTypeLogin}, time.Minute); err != nil {
+		t.Fatalf("stateStore.Set() error = %v", err)
+	}
+	if _, err := svc.Callback(context.Background(), service.SourceGithub, "code", "single-use", adminservice.RequestMetadata{}); !errors.Is(err, providerErr) {
+		t.Fatalf("Callback(provider failure) error = %v, want provider error", err)
+	}
+	if _, ok := stateStore.Peek("single-use"); ok {
+		t.Fatal("OAuth state survived a provider callback attempt")
 	}
 }
 
@@ -189,6 +227,9 @@ func newOAuth2App(t *testing.T, stateStore service.StateStore) *fiber.App {
 	app := fiber.New(fiber.Config{ErrorHandler: middleware.ErrorHandler})
 	container := di.New()
 	adminRepository := adminrepo.NewMemoryRepository(adminrepo.SeedData())
+	if err := adminservice.BootstrapAdmin(context.Background(), adminRepository, "admin", "OAuth2Admin123!"); err != nil {
+		t.Fatalf("BootstrapAdmin() error = %v", err)
+	}
 	socialRepository := repo.NewMemoryRepository(repo.SeedData())
 	if err := container.Provide(func() adminrepo.Repository {
 		return adminRepository
@@ -200,6 +241,26 @@ func newOAuth2App(t *testing.T, stateStore service.StateStore) *fiber.App {
 	}); err != nil {
 		t.Fatalf("Provide(oauth2 repo) error = %v", err)
 	}
+	adminConfigProvider := adminservice.StaticAdminConfigProvider{
+		Login: adminservice.LoginConfig{CaptchaEnabled: false},
+	}
+	if err := container.Provide(func() adminservice.AdminConfigProvider {
+		return adminConfigProvider
+	}); err != nil {
+		t.Fatalf("Provide(admin config provider) error = %v", err)
+	}
+	providers := map[string]service.Provider{
+		service.SourceGithub: fixtureOAuthProvider{user: service.ProviderUser{
+			ID: "fixture-github-id", Username: "fixture_github", Nickname: "Fixture GitHub",
+		}},
+		service.SourceGoogle: fixtureOAuthProvider{user: service.ProviderUser{
+			ID: "fixture-google-id", Username: "fixture_google", Nickname: "Fixture Google",
+		}},
+	}
+	if err := container.Provide(func() map[string]service.Provider { return providers }); err != nil {
+		t.Fatalf("Provide(OAuth2 providers) error = %v", err)
+	}
+
 	if stateStore != nil {
 		if err := container.Provide(func() service.StateStore {
 			return stateStore
@@ -207,7 +268,17 @@ func newOAuth2App(t *testing.T, stateStore service.StateStore) *fiber.App {
 			t.Fatalf("Provide(state store) error = %v", err)
 		}
 	}
-	ctx := plugin.NewContext(plugin.ContextOptions{Container: container, APIGroup: app.Group("/api/v1")})
+	ctx := plugin.NewContext(plugin.ContextOptions{
+		Container: container,
+		APIGroup:  app.Group("/api/v1"),
+		Config: config.Options{
+			App: config.AppOptions{Environment: "prod"},
+			Auth: config.AuthOptions{
+				JWTSecret: "0123456789abcdef0123456789abcdef",
+				JWTIssuer: "oauth2-test",
+			},
+		},
+	})
 	if err := adminplugin.FBAPlugin().Register(ctx); err != nil {
 		t.Fatalf("admin Register() error = %v", err)
 	}
@@ -220,7 +291,7 @@ func newOAuth2App(t *testing.T, stateStore service.StateStore) *fiber.App {
 
 func loginAdmin(t *testing.T, app *fiber.App) string {
 	t.Helper()
-	_, body := requestJSON(t, app, http.MethodPost, "/api/v1/auth/login", `{"username":"admin","password":"admin","uuid":"fixture-captcha","captcha":"1234"}`, "")
+	_, body := requestJSON(t, app, http.MethodPost, "/api/v1/auth/login", `{"username":"admin","password":"OAuth2Admin123!","uuid":"fixture-captcha","captcha":"1234"}`, "")
 	data := envelopeMap(t, body)
 	token, ok := data["access_token"].(string)
 	if !ok || token == "" {
@@ -262,6 +333,33 @@ func requestRaw(t *testing.T, app *fiber.App, method string, path string, body s
 		t.Fatalf("read %s %s response: %v", method, path, err)
 	}
 	return resp, raw
+}
+
+type fixtureOAuthProvider struct {
+	user service.ProviderUser
+}
+
+func (p fixtureOAuthProvider) AuthorizationURL(state string, _ string) (string, error) {
+	values := url.Values{"state": []string{state}}
+	return "https://example.invalid/oauth?" + values.Encode(), nil
+}
+
+func (p fixtureOAuthProvider) UserInfo(context.Context, string, string) (service.ProviderUser, error) {
+	return p.user, nil
+}
+
+type recordingOAuthProvider struct {
+	calls int
+	err   error
+}
+
+func (p *recordingOAuthProvider) AuthorizationURL(state string, _ string) (string, error) {
+	return "https://example.invalid/oauth?state=" + url.QueryEscape(state), nil
+}
+
+func (p *recordingOAuthProvider) UserInfo(context.Context, string, string) (service.ProviderUser, error) {
+	p.calls++
+	return service.ProviderUser{}, p.err
 }
 
 func assertStatus(t *testing.T, resp *http.Response, want int) {

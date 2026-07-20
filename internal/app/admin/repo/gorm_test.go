@@ -75,6 +75,36 @@ func TestGORMRepositoryPersistsCoreAdminRelations(t *testing.T) {
 	}
 }
 
+func TestGORMRepositoryAppliesUserDataPredicatesBeforePagination(t *testing.T) {
+	repository := newGORMRepository(t)
+	ctx := context.Background()
+	for _, username := range []string{"scope_first", "scope_second"} {
+		if _, err := repository.CreateUser(ctx, dto.UserCreateParam{
+			Username: username,
+			Password: "secret",
+			DeptID:   1,
+			Roles:    []int{2},
+		}); err != nil {
+			t.Fatalf("CreateUser(%s) error = %v", username, err)
+		}
+	}
+
+	users, total, err := repository.ListUsers(ctx, repo.UserFilter{
+		RestrictData: true,
+		DataPredicates: []repo.DataPredicate{{
+			Column:     "username",
+			Expression: 0,
+			Values:     []any{"scope_first"},
+		}},
+	}, 1, 1)
+	if err != nil {
+		t.Fatalf("ListUsers() error = %v", err)
+	}
+	if total != 1 || len(users) != 1 || users[0].Username != "scope_first" {
+		t.Fatalf("ListUsers() = total:%d users:%+v, want only scope_first", total, users)
+	}
+}
+
 func TestGORMRepositoryFindsLegacyUserAfterDeletedDefaultMigration(t *testing.T) {
 	provider := newGORMProvider(t)
 	ctx := context.Background()

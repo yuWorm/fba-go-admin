@@ -59,11 +59,6 @@ func (p *githubProvider) AuthorizationURL(state string, redirectURI string) (str
 }
 
 func (p *githubProvider) UserInfo(ctx context.Context, code string, redirectURI string) (ProviderUser, error) {
-	if code == "fixture-code" {
-		email := "github@example.invalid"
-		avatar := "https://example.invalid/github.png"
-		return ProviderUser{ID: "fixture-github", Username: "fixture_github", Nickname: "Fixture Github", Email: &email, AvatarURL: &avatar}, nil
-	}
 	if p.clientID == "" || p.clientSecret == "" {
 		return ProviderUser{}, ErrProviderNotConfigured
 	}
@@ -155,11 +150,6 @@ func (p *googleProvider) AuthorizationURL(state string, redirectURI string) (str
 }
 
 func (p *googleProvider) UserInfo(ctx context.Context, code string, redirectURI string) (ProviderUser, error) {
-	if code == "fixture-code" {
-		email := "google@example.invalid"
-		avatar := "https://example.invalid/google.png"
-		return ProviderUser{ID: "fixture-google", Username: "fixture_google", Nickname: "Fixture Google", Email: &email, AvatarURL: &avatar}, nil
-	}
 	if p.clientID == "" || p.clientSecret == "" {
 		return ProviderUser{}, ErrProviderNotConfigured
 	}

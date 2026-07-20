@@ -12,6 +12,7 @@ import (
 	"github.com/yuWorm/fba-go-admin/internal/app/admin/repo"
 	fbaerrors "github.com/yuWorm/fba-go/core/errors"
 	"github.com/yuWorm/fba-go/core/pagination"
+	"github.com/yuWorm/fba-go/core/rbac"
 )
 
 type UserService struct {
@@ -19,8 +20,6 @@ type UserService struct {
 	configProvider AdminConfigProvider
 	redis          RedisClient
 }
-
-const defaultEmailCaptchaCode = "123456"
 
 type UserServiceOptions struct {
 	ConfigProvider AdminConfigProvider
@@ -51,6 +50,29 @@ func (s *UserService) Get(ctx context.Context, id int) (dto.UserWithRelationDeta
 		return dto.UserWithRelationDetail{}, err
 	}
 	return s.withRelations(ctx, user)
+}
+
+func (s *UserService) GetForUser(ctx context.Context, id int, current *rbac.CurrentUser) (dto.UserWithRelationDetail, error) {
+	item, err := s.repo.GetUser(ctx, id)
+	if err != nil {
+		if stderrors.Is(err, repo.ErrNotFound) {
+			return dto.UserWithRelationDetail{}, userNotFound("用户不存在", err)
+		}
+		return dto.UserWithRelationDetail{}, err
+	}
+	predicates, unrestricted, err := userDataPredicates(ctx, s.repo, current)
+	if err != nil {
+		return dto.UserWithRelationDetail{}, err
+	}
+	if !unrestricted && !repo.MatchesUserDataPredicates(item, predicates) {
+		return dto.UserWithRelationDetail{}, userForbidden("无权访问该用户", nil)
+	}
+	return s.withRelations(ctx, item)
+}
+
+func (s *UserService) EnsureAccessible(ctx context.Context, id int, current *rbac.CurrentUser) error {
+	_, err := s.GetForUser(ctx, id, current)
+	return err
 }
 
 func (s *UserService) Current(ctx context.Context, id int) (dto.CurrentUserWithRelationDetail, error) {
@@ -90,6 +112,18 @@ func (s *UserService) List(ctx context.Context, filter repo.UserFilter, page int
 		items = append(items, detail)
 	}
 	return pagination.NewPageData(items, total, page, size, basePath), nil
+}
+
+func (s *UserService) ListForUser(ctx context.Context, filter repo.UserFilter, page int, size int, basePath string, current *rbac.CurrentUser) (pagination.PageData[dto.UserWithRelationDetail], error) {
+	predicates, unrestricted, err := userDataPredicates(ctx, s.repo, current)
+	if err != nil {
+		return pagination.PageData[dto.UserWithRelationDetail]{}, err
+	}
+	if !unrestricted {
+		filter.RestrictData = true
+		filter.DataPredicates = predicates
+	}
+	return s.List(ctx, filter, page, size, basePath)
 }
 
 func (s *UserService) Create(ctx context.Context, param dto.UserCreateParam) (dto.UserWithRelationDetail, error) {
@@ -238,26 +272,21 @@ func (s *UserService) UpdateEmailForIP(ctx context.Context, id int, captcha stri
 	if captcha == "" {
 		return userBadRequest("验证码已失效，请重新获取", nil)
 	}
-	var captchaKey string
-	if s.redis != nil {
-		key := emailCaptchaKey(ip)
-		code, err := s.redis.Get(ctx, key).Result()
-		if err == redis.Nil {
-			return userBadRequest("验证码已失效，请重新获取", nil)
-		}
-		if err != nil {
-			return err
-		}
-		if !strings.EqualFold(captcha, code) {
-			return userBadRequest("验证码错误", nil)
-		}
-		captchaKey = key
-	} else {
-		// The Go email plugin is not migrated yet. Keep the fixture code only for
-		// local contracts and direct handler tests when no Redis email captcha exists.
-		if !strings.EqualFold(captcha, defaultEmailCaptchaCode) {
-			return userBadRequest("验证码错误", nil)
-		}
+	if s.redis == nil {
+		// Email verification is a security boundary, not an optional local
+		// fallback. Refuse the mutation when no one-time-code store is wired.
+		return userServiceUnavailable("验证码服务不可用，请稍后重试", nil)
+	}
+	captchaKey := emailCaptchaKey(ip)
+	code, err := s.redis.Get(ctx, captchaKey).Result()
+	if err == redis.Nil {
+		return userBadRequest("验证码已失效，请重新获取", nil)
+	}
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(captcha, code) {
+		return userBadRequest("验证码错误", nil)
 	}
 	if email != nil && *email != "" {
 		user, err := s.repo.GetUserByEmail(ctx, *email)
@@ -268,10 +297,8 @@ func (s *UserService) UpdateEmailForIP(ctx context.Context, id int, captcha stri
 			return err
 		}
 	}
-	if captchaKey != "" {
-		if err := s.redis.Del(ctx, captchaKey).Err(); err != nil {
-			return err
-		}
+	if err := s.redis.Del(ctx, captchaKey).Err(); err != nil {
+		return err
 	}
 	return s.repo.UpdateUserEmail(ctx, id, email)
 }
@@ -426,6 +453,9 @@ func userConflict(message string, cause error) error {
 
 func userForbidden(message string, cause error) error {
 	return fbaerrors.New(http.StatusForbidden, http.StatusForbidden, message, cause)
+}
+func userServiceUnavailable(message string, cause error) error {
+	return fbaerrors.New(http.StatusServiceUnavailable, http.StatusServiceUnavailable, message, cause)
 }
 
 func (s *UserService) withRelations(ctx context.Context, user model.User) (dto.UserWithRelationDetail, error) {

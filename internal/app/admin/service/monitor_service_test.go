@@ -3,7 +3,9 @@ package service_test
 import (
 	"context"
 	"testing"
+	"time"
 
+	"github.com/yuWorm/fba-go-admin/internal/app/admin/model"
 	"github.com/yuWorm/fba-go-admin/internal/app/admin/repo"
 	"github.com/yuWorm/fba-go-admin/internal/app/admin/service"
 	"github.com/yuWorm/fba-go/core/realtime"
@@ -12,7 +14,15 @@ import (
 func TestMonitorServiceMarksRealtimeOnlineSessions(t *testing.T) {
 	online := realtime.NewMemoryOnlineStore()
 	online.Connect("sid-1", "fixture-session")
-	svc := service.NewMonitorServiceWithRealtime(repo.NewMemoryRepository(repo.SeedData()), nil, online)
+	seed := repo.SeedData()
+	seed.Sessions = append(seed.Sessions, model.Session{
+		ID:          1,
+		SessionUUID: "fixture-session",
+		Username:    "admin",
+		Status:      1,
+		ExpireTime:  time.Now().Add(time.Hour),
+	})
+	svc := service.NewMonitorServiceWithRealtime(repo.NewMemoryRepository(seed), nil, online)
 
 	sessions, err := svc.Sessions(context.Background(), "admin")
 	if err != nil {

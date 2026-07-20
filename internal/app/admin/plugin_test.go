@@ -2,6 +2,7 @@ package admin_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -29,15 +30,24 @@ import (
 	"github.com/yuWorm/fba-go/core/di"
 	"github.com/yuWorm/fba-go/core/middleware"
 	"github.com/yuWorm/fba-go/core/plugin"
+	"github.com/yuWorm/fba-go/core/rbac"
 	"gorm.io/gorm"
 )
 
 func TestAdminPluginRegistersPriorityEndpoints(t *testing.T) {
 	app := fiber.New()
+	useAdminTestActor(app)
+	container := newAdminTestContainer(t)
+	redisClient := newFakeAdminPluginRedis()
+	redisClient.values["fba:email:captcha:0.0.0.0"] = "123456"
+	if err := container.Provide(func() adminservice.RedisClient { return redisClient }); err != nil {
+		t.Fatalf("Provide(redis client) error = %v", err)
+	}
 	ctx := plugin.NewContext(plugin.ContextOptions{
-		Container: di.New(),
+		Container: container,
 		Router:    app,
 		APIGroup:  app.Group("/api/v1"),
+		Config:    secureAdminTestOptions(config.Options{}),
 	})
 
 	if err := admin.FBAPlugin().Register(ctx); err != nil {
@@ -88,7 +98,17 @@ func TestAdminPluginRegistersPriorityEndpoints(t *testing.T) {
 		{"GET", "/api/v1/monitors/redis"},
 		{"GET", "/api/v1/monitors/sessions"},
 	} {
-		req := httptest.NewRequest(tc.method, tc.path, nil)
+		var requestBody io.Reader
+		if tc.path == "/api/v1/auth/login" {
+			requestBody = strings.NewReader(`{"username":"admin","password":"admin"}`)
+		}
+		req := httptest.NewRequest(tc.method, tc.path, requestBody)
+		if requestBody != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		if tc.path == "/api/v1/auth/login/swagger" {
+			req.SetBasicAuth("admin", "admin")
+		}
 		if tc.path == "/api/v1/auth/refresh" {
 			req.AddCookie(refreshCookie)
 		}
@@ -181,6 +201,7 @@ func TestAdminPluginResolvesConfigProviderAfterRegistration(t *testing.T) {
 	ctx := plugin.NewContext(plugin.ContextOptions{
 		Container: container,
 		APIGroup:  app.Group("/api/v1"),
+		Config:    secureAdminTestOptions(config.Options{}),
 	})
 	if err := admin.FBAPlugin().Register(ctx); err != nil {
 		t.Fatalf("Register() error = %v", err)
@@ -212,15 +233,15 @@ func TestAdminPluginRegistersMigrationWhenDBProviderExists(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("Provide() error = %v", err)
 	}
-	ctx := plugin.NewContext(plugin.ContextOptions{Container: container})
+	ctx := plugin.NewContext(plugin.ContextOptions{Container: container, Config: secureAdminTestOptions(config.Options{})})
 
 	if err := admin.FBAPlugin().Register(ctx); err != nil {
 		t.Fatalf("Register() error = %v", err)
 	}
 
 	migrations := ctx.Migrations()
-	if len(migrations) != 4 {
-		t.Fatalf("migrations = %d, want 4", len(migrations))
+	if len(migrations) != 6 {
+		t.Fatalf("migrations = %d, want 6", len(migrations))
 	}
 	versions := map[string]bool{}
 	for _, migration := range migrations {
@@ -229,13 +250,13 @@ func TestAdminPluginRegistersMigrationWhenDBProviderExists(t *testing.T) {
 		}
 		versions[migration.Version] = true
 	}
-	if !versions["0001"] || !versions["0002"] || !versions["0003"] || !versions["0004"] {
-		t.Fatalf("migration versions = %v, want 0001, 0002, 0003 and 0004", versions)
+	if !versions["0001"] || !versions["0002"] || !versions["0003"] || !versions["0004"] || !versions["0005"] || !versions["0006"] {
+		t.Fatalf("migration versions = %v, want 0001 through 0006", versions)
 	}
 }
 
 func TestAdminPluginRegistersPythonCompatibleRouteMetadata(t *testing.T) {
-	ctx := plugin.NewContext(plugin.ContextOptions{})
+	ctx := plugin.NewContext(plugin.ContextOptions{Config: secureAdminTestOptions(config.Options{})})
 
 	if err := admin.FBAPlugin().Register(ctx); err != nil {
 		t.Fatalf("Register() error = %v", err)
@@ -333,30 +354,54 @@ func TestAdminPluginRegistersPythonCompatibleRouteMetadata(t *testing.T) {
 	}
 
 	wantPermissions := map[string]string{
-		"POST /sys/roles":                "sys:role:add",
-		"PUT /sys/roles/:pk":             "sys:role:edit",
-		"PUT /sys/roles/:pk/menus":       "sys:role:menu:edit",
-		"PUT /sys/roles/:pk/scopes":      "sys:role:scope:edit",
-		"DELETE /sys/roles":              "sys:role:del",
-		"POST /sys/menus":                "sys:menu:add",
-		"PUT /sys/menus/:pk":             "sys:menu:edit",
-		"DELETE /sys/menus/:pk":          "sys:menu:del",
-		"POST /sys/depts":                "sys:dept:add",
-		"PUT /sys/depts/:pk":             "sys:dept:edit",
-		"DELETE /sys/depts/:pk":          "sys:dept:del",
-		"POST /sys/data-rules":           "data:rule:add",
-		"PUT /sys/data-rules/:pk":        "data:rule:edit",
-		"DELETE /sys/data-rules":         "data:rule:del",
-		"POST /sys/data-scopes":          "data:scope:add",
-		"PUT /sys/data-scopes/:pk":       "data:scope:edit",
-		"PUT /sys/data-scopes/:pk/rules": "data:scope:rule:edit",
-		"DELETE /sys/data-scopes":        "data:scope:del",
-		"DELETE /sys/users/:pk":          "sys:user:del",
-		"POST /sys/files/upload":         "sys:file:upload",
-		"DELETE /logs/login":             "log:login:del",
-		"DELETE /logs/login/all":         "log:login:clear",
-		"DELETE /logs/opera":             "log:opera:del",
-		"DELETE /logs/opera/all":         "log:opera:clear",
+		"GET /sys/users/:pk":                           "sys:user:view",
+		"GET /sys/users/:pk/roles":                     "sys:user:view",
+		"GET /sys/users":                               "sys:user:view",
+		"GET /sys/roles/all":                           "sys:role:view",
+		"GET /sys/roles/:pk/menus":                     "sys:role:view",
+		"GET /sys/roles/:pk/scopes":                    "sys:role:view",
+		"GET /sys/roles/:pk":                           "sys:role:view",
+		"GET /sys/roles":                               "sys:role:view",
+		"GET /sys/menus/:pk":                           "sys:menu:view",
+		"GET /sys/menus":                               "sys:menu:view",
+		"GET /sys/depts/:pk":                           "sys:dept:view",
+		"GET /sys/depts":                               "sys:dept:view",
+		"GET /sys/data-rules/models":                   "data:rule:view",
+		"GET /sys/data-rules/models/:model/columns":    "data:rule:view",
+		"GET /sys/data-rules/value-template-variables": "data:rule:view",
+		"GET /sys/data-rules/all":                      "data:rule:view",
+		"GET /sys/data-rules/:pk":                      "data:rule:view",
+		"GET /sys/data-rules":                          "data:rule:view",
+		"GET /sys/data-scopes/all":                     "data:scope:view",
+		"GET /sys/data-scopes/:pk":                     "data:scope:view",
+		"GET /sys/data-scopes/:pk/rules":               "data:scope:view",
+		"GET /sys/data-scopes":                         "data:scope:view",
+		"GET /logs/login":                              "log:login:view",
+		"GET /logs/opera":                              "log:opera:view",
+		"POST /sys/roles":                              "sys:role:add",
+		"PUT /sys/roles/:pk":                           "sys:role:edit",
+		"PUT /sys/roles/:pk/menus":                     "sys:role:menu:edit",
+		"PUT /sys/roles/:pk/scopes":                    "sys:role:scope:edit",
+		"DELETE /sys/roles":                            "sys:role:del",
+		"POST /sys/menus":                              "sys:menu:add",
+		"PUT /sys/menus/:pk":                           "sys:menu:edit",
+		"DELETE /sys/menus/:pk":                        "sys:menu:del",
+		"POST /sys/depts":                              "sys:dept:add",
+		"PUT /sys/depts/:pk":                           "sys:dept:edit",
+		"DELETE /sys/depts/:pk":                        "sys:dept:del",
+		"POST /sys/data-rules":                         "data:rule:add",
+		"PUT /sys/data-rules/:pk":                      "data:rule:edit",
+		"DELETE /sys/data-rules":                       "data:rule:del",
+		"POST /sys/data-scopes":                        "data:scope:add",
+		"PUT /sys/data-scopes/:pk":                     "data:scope:edit",
+		"PUT /sys/data-scopes/:pk/rules":               "data:scope:rule:edit",
+		"DELETE /sys/data-scopes":                      "data:scope:del",
+		"DELETE /sys/users/:pk":                        "sys:user:del",
+		"POST /sys/files/upload":                       "sys:file:upload",
+		"DELETE /logs/login":                           "log:login:del",
+		"DELETE /logs/login/all":                       "log:login:clear",
+		"DELETE /logs/opera":                           "log:opera:del",
+		"DELETE /logs/opera/all":                       "log:opera:clear",
 	}
 	for key, permission := range wantPermissions {
 		route, ok := got[key]
@@ -382,6 +427,7 @@ func TestAdminPluginRegistersPythonCompatibleRouteMetadata(t *testing.T) {
 		"GET /monitors/server",
 		"GET /monitors/sessions",
 		"DELETE /monitors/sessions/:pk",
+		"GET /monitors/redis",
 	} {
 		route, ok := got[key]
 		if !ok {
@@ -409,7 +455,7 @@ func TestAdminPluginRegistersPythonCompatibleRouteMetadata(t *testing.T) {
 }
 
 func TestCaptchaMatchesPythonSchema(t *testing.T) {
-	app := newAdminApp(t)
+	app := newAdminAppWithRedis(t, newFakeAdminPluginRedis())
 	resp, body := requestJSON(t, app, "GET", "/api/v1/auth/captcha", "")
 
 	assertStatusOK(t, resp)
@@ -435,7 +481,7 @@ func TestCaptchaMatchesPythonSchema(t *testing.T) {
 
 func TestLoginSwaggerMatchesPythonSchema(t *testing.T) {
 	app := newAdminApp(t)
-	resp, body := requestJSON(t, app, "POST", "/api/v1/auth/login/swagger", "")
+	resp, body := requestJSONWithBasicAuth(t, app, "POST", "/api/v1/auth/login/swagger", "", "admin", "admin")
 
 	assertStatusOK(t, resp)
 	if _, ok := body["code"]; ok {
@@ -449,9 +495,17 @@ func TestLoginSwaggerMatchesPythonSchema(t *testing.T) {
 	assertUserInfoDetail(t, user)
 }
 
+func TestLoginSwaggerRejectsQueryCredentials(t *testing.T) {
+	app := newAdminApp(t)
+	resp, body := requestJSON(t, app, "POST", "/api/v1/auth/login/swagger?username=admin&password=admin", "")
+	if resp.StatusCode == fiber.StatusOK {
+		t.Fatalf("query credentials unexpectedly authenticated: %v", body)
+	}
+}
+
 func TestLogoutMatchesPythonTestAuthContract(t *testing.T) {
 	app := newAdminApp(t)
-	resp, body := requestJSON(t, app, "POST", "/api/v1/auth/login/swagger", "")
+	resp, body := requestJSONWithBasicAuth(t, app, "POST", "/api/v1/auth/login/swagger", "", "admin", "admin")
 	assertStatusOK(t, resp)
 	tokenType, ok := body["token_type"].(string)
 	if !ok || tokenType == "" {
@@ -469,11 +523,17 @@ func TestLogoutMatchesPythonTestAuthContract(t *testing.T) {
 	if body["code"] != float64(200) {
 		t.Fatalf("code = %v, want 200; body = %v", body["code"], body)
 	}
+	clearedCookie := strings.ToLower(resp.Header.Get("Set-Cookie"))
+	for _, attribute := range []string{"fba_refresh_token=", "path=/", "max-age=0", "samesite=lax"} {
+		if !strings.Contains(clearedCookie, attribute) {
+			t.Fatalf("logout cookie missing %s: %s", attribute, clearedCookie)
+		}
+	}
 }
 
 func TestLoginMatchesPythonSchemaAndSetsRefreshCookie(t *testing.T) {
-	app := newAdminApp(t)
-	resp, body := requestJSON(t, app, "POST", "/api/v1/auth/login", `{"username":"admin","password":"admin","uuid":"fixture-captcha","captcha":"1234"}`)
+	app := newAdminAppWithConfig(t, config.Options{App: config.AppOptions{Environment: "prod"}})
+	resp, body := requestJSON(t, app, "POST", "https://example.test/api/v1/auth/login", `{"username":"admin","password":"admin","uuid":"fixture-captcha","captcha":"1234"}`)
 
 	assertStatusOK(t, resp)
 	data := assertEnvelopeMap(t, body)
@@ -483,7 +543,11 @@ func TestLoginMatchesPythonSchemaAndSetsRefreshCookie(t *testing.T) {
 	}
 	user := assertMap(t, data["user"])
 	assertUserInfoDetail(t, user)
-	assertRefreshCookie(t, resp.Header.Get("Set-Cookie"))
+	refreshCookie := resp.Header.Get("Set-Cookie")
+	assertRefreshCookie(t, refreshCookie)
+	if !strings.Contains(strings.ToLower(refreshCookie), "secure") {
+		t.Fatalf("HTTPS Set-Cookie missing Secure: %s", refreshCookie)
+	}
 }
 
 func TestLoginCaptchaMismatchDoesNotConsumeCaptcha(t *testing.T) {
@@ -913,6 +977,9 @@ func TestAdminRuntimeDeptTreeAppliesPythonDataPermission(t *testing.T) {
 	resp, body = requestJSONAuth(t, app, "PUT", "/api/v1/sys/roles/"+itoa(roleID)+"/scopes", `{"scopes":[`+itoa(scopeID)+`]}`, adminToken)
 	assertStatusOK(t, resp)
 	assertEnvelopeNil(t, body)
+	resp, body = requestJSONAuth(t, app, "PUT", "/api/v1/sys/roles/"+itoa(roleID)+"/menus", `{"menus":[5]}`, adminToken)
+	assertStatusOK(t, resp)
+	assertEnvelopeNil(t, body)
 
 	resp, body = requestJSONAuth(t, app, "POST", "/api/v1/sys/users", `{"username":"dept_limited","password":"secret","nickname":"Dept Limited","email":null,"phone":null,"dept_id":1,"roles":[`+itoa(roleID)+`]}`, adminToken)
 	assertStatusOK(t, resp)
@@ -934,7 +1001,7 @@ func TestAdminRuntimeDeptTreeAppliesPythonDataPermission(t *testing.T) {
 func TestAdminRuntimeSwaggerTokenAuthorizesRoutes(t *testing.T) {
 	app := newAdminRuntimeApp(t)
 
-	resp, body := requestJSON(t, app, "POST", "/api/v1/auth/login/swagger", "")
+	resp, body := requestJSONWithBasicAuth(t, app, "POST", "/api/v1/auth/login/swagger", "", "admin", "admin")
 	assertStatusOK(t, resp)
 	token, ok := body["access_token"].(string)
 	if !ok || token == "" {
@@ -1019,7 +1086,7 @@ func TestRefreshRejectsOlderSingleLoginSessionLikePython(t *testing.T) {
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
 		t.Fatalf("decode old single-login refresh body: %v", err)
 	}
-	assertErrorEnvelope(t, resp, body, fiber.StatusForbidden, "此用户已在异地登录，请重新登录并及时修改密码")
+	assertErrorEnvelope(t, resp, body, fiber.StatusBadRequest, "Refresh Token 已过期，请重新登录")
 
 	req = httptest.NewRequest("POST", "/api/v1/auth/refresh", nil)
 	req.AddCookie(currentRefreshCookie)
@@ -1232,7 +1299,9 @@ func TestUserEndpointsApplyPythonCRUDGuards(t *testing.T) {
 }
 
 func TestCurrentUserProfileEndpointsAreStateful(t *testing.T) {
-	app := newAdminApp(t)
+	redisClient := newFakeAdminPluginRedis()
+	redisClient.values["fba:email:captcha:0.0.0.0"] = "123456"
+	app := newAdminAppWithRedis(t, redisClient)
 
 	resp, body := requestJSON(t, app, "PUT", "/api/v1/sys/users/me/nickname", `{"nickname":"Admin Updated"}`)
 	assertStatusOK(t, resp)
@@ -1273,7 +1342,9 @@ func TestCurrentUserProfileEndpointsAreStateful(t *testing.T) {
 }
 
 func TestCurrentUserEmailUpdateAppliesPythonGuards(t *testing.T) {
-	app := newAdminApp(t)
+	redisClient := newFakeAdminPluginRedis()
+	redisClient.values["fba:email:captcha:0.0.0.0"] = "123456"
+	app := newAdminAppWithRedis(t, redisClient)
 
 	resp, body := requestJSON(t, app, "POST", "/api/v1/sys/users", `{"username":"email_taken","password":"secret","nickname":"Email Taken","email":"email-taken@example.com","phone":null,"dept_id":1,"roles":[1]}`)
 	assertStatusOK(t, resp)
@@ -1552,7 +1623,7 @@ func TestLogEndpointsAreStatefulAndFilterLikePython(t *testing.T) {
 }
 
 func TestAdminPluginAutoRecordsOperationLogsLikePython(t *testing.T) {
-	seed := adminrepo.SeedData()
+	seed := activeAdminTestSeed(t, adminrepo.SeedData())
 	seed.OperaLogs = nil
 	repository := adminrepo.NewMemoryRepository(seed)
 	app := newAdminRuntimeAppWithRepositoryAndLocationResolver(t, repository, &fakeLocationResolver{
@@ -2578,7 +2649,8 @@ func newAdminApp(t *testing.T) *fiber.App {
 func newAdminAppWithRedis(t *testing.T, redisClient adminservice.RedisClient) *fiber.App {
 	t.Helper()
 	app := fiber.New(fiber.Config{ErrorHandler: middleware.ErrorHandler})
-	container := di.New()
+	useAdminTestActor(app)
+	container := newAdminTestContainer(t, true)
 	if err := container.Provide(func() adminservice.RedisClient {
 		return redisClient
 	}); err != nil {
@@ -2587,6 +2659,7 @@ func newAdminAppWithRedis(t *testing.T, redisClient adminservice.RedisClient) *f
 	ctx := plugin.NewContext(plugin.ContextOptions{
 		Container: container,
 		APIGroup:  app.Group("/api/v1"),
+		Config:    secureAdminTestOptions(config.Options{}),
 	})
 	if err := admin.FBAPlugin().Register(ctx); err != nil {
 		t.Fatalf("Register() error = %v", err)
@@ -2598,7 +2671,8 @@ func newAdminAppWithRedis(t *testing.T, redisClient adminservice.RedisClient) *f
 func newAdminAppWithLocationResolver(t *testing.T, resolver adminservice.IPLocationResolver) *fiber.App {
 	t.Helper()
 	app := fiber.New(fiber.Config{ErrorHandler: middleware.ErrorHandler})
-	container := di.New()
+	useAdminTestActor(app)
+	container := newAdminTestContainer(t)
 	if err := container.Provide(func() adminservice.IPLocationResolver {
 		return resolver
 	}); err != nil {
@@ -2607,6 +2681,7 @@ func newAdminAppWithLocationResolver(t *testing.T, resolver adminservice.IPLocat
 	ctx := plugin.NewContext(plugin.ContextOptions{
 		Container: container,
 		APIGroup:  app.Group("/api/v1"),
+		Config:    secureAdminTestOptions(config.Options{}),
 	})
 	if err := admin.FBAPlugin().Register(ctx); err != nil {
 		t.Fatalf("Register() error = %v", err)
@@ -2617,13 +2692,17 @@ func newAdminAppWithLocationResolver(t *testing.T, resolver adminservice.IPLocat
 
 func newAdminAppWithSeed(t *testing.T, seed adminmodel.Seed) *fiber.App {
 	t.Helper()
-	return newAdminAppWithRepository(t, adminrepo.NewMemoryRepository(seed))
+	return newAdminAppWithRepository(t, adminrepo.NewMemoryRepository(activeAdminTestSeed(t, seed)))
 }
 
 func newAdminAppWithRepository(t *testing.T, repository adminrepo.Repository) *fiber.App {
 	t.Helper()
 	app := fiber.New(fiber.Config{ErrorHandler: middleware.ErrorHandler})
-	handler := adminapi.NewHandlerWithOptions(repository, config.Options{})
+	useAdminTestActor(app)
+	handler := adminapi.NewHandlerWithAdminOptions(repository, adminapi.HandlerOptions{
+		Config:         secureAdminTestOptions(config.Options{}),
+		ConfigProvider: adminTestConfigProvider(false),
+	})
 	registerRoutes(app.Group("/api/v1"), append(
 		adminapi.AuthRoutes(handler),
 		adminapi.UserRoutes(handler)...,
@@ -2634,7 +2713,12 @@ func newAdminAppWithRepository(t *testing.T, repository adminrepo.Repository) *f
 func newAdminAppWithConfig(t *testing.T, opts config.Options) *fiber.App {
 	t.Helper()
 	app := fiber.New(fiber.Config{ErrorHandler: middleware.ErrorHandler})
-	ctx := plugin.NewContext(plugin.ContextOptions{APIGroup: app.Group("/api/v1"), Config: opts})
+	useAdminTestActor(app)
+	ctx := plugin.NewContext(plugin.ContextOptions{
+		Container: newAdminTestContainer(t),
+		APIGroup:  app.Group("/api/v1"),
+		Config:    secureAdminTestOptions(opts),
+	})
 	if err := admin.FBAPlugin().Register(ctx); err != nil {
 		t.Fatalf("Register() error = %v", err)
 	}
@@ -2645,7 +2729,7 @@ func newAdminAppWithConfig(t *testing.T, opts config.Options) *fiber.App {
 func newAdminAppWithFileUploadBackend(t *testing.T, backend adminservice.FileUploadBackend) *fiber.App {
 	t.Helper()
 	app := fiber.New(fiber.Config{ErrorHandler: middleware.ErrorHandler})
-	container := di.New()
+	container := newAdminTestContainer(t)
 	if err := container.Provide(func() adminservice.FileUploadBackend {
 		return backend
 	}); err != nil {
@@ -2654,6 +2738,7 @@ func newAdminAppWithFileUploadBackend(t *testing.T, backend adminservice.FileUpl
 	ctx := plugin.NewContext(plugin.ContextOptions{
 		Container: container,
 		APIGroup:  app.Group("/api/v1"),
+		Config:    secureAdminTestOptions(config.Options{}),
 	})
 	if err := admin.FBAPlugin().Register(ctx); err != nil {
 		t.Fatalf("Register() error = %v", err)
@@ -2666,8 +2751,9 @@ func newAdminRuntimeApp(t *testing.T) *fiber.App {
 	t.Helper()
 	app := fiber.New()
 	ctx := plugin.NewContext(plugin.ContextOptions{
-		Container: di.New(),
+		Container: newAdminTestContainer(t),
 		APIGroup:  app.Group("/api/v1"),
+		Config:    secureAdminTestOptions(config.Options{}),
 	})
 	if err := admin.FBAPlugin().Register(ctx); err != nil {
 		t.Fatalf("Register() error = %v", err)
@@ -2717,6 +2803,17 @@ func (r *fakeAdminPluginRedis) Get(_ context.Context, key string) *redis.StringC
 	if !ok {
 		return redis.NewStringResult("", redis.Nil)
 	}
+	return redis.NewStringResult(value, nil)
+}
+
+func (r *fakeAdminPluginRedis) GetDel(_ context.Context, key string) *redis.StringCmd {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	value, ok := r.values[key]
+	if !ok {
+		return redis.NewStringResult("", redis.Nil)
+	}
+	delete(r.values, key)
 	return redis.NewStringResult(value, nil)
 }
 
@@ -2801,6 +2898,10 @@ func newAdminRuntimeAppWithRepositoryAndLocationResolver(t *testing.T, repositor
 	t.Helper()
 	app := fiber.New(fiber.Config{ErrorHandler: middleware.ErrorHandler})
 	container := di.New()
+	configProvider := adminTestConfigProvider(false)
+	if err := container.Provide(func() adminservice.AdminConfigProvider { return configProvider }); err != nil {
+		t.Fatalf("Provide(admin config provider) error = %v", err)
+	}
 	if err := container.Provide(func() adminrepo.Repository {
 		return repository
 	}); err != nil {
@@ -2816,6 +2917,7 @@ func newAdminRuntimeAppWithRepositoryAndLocationResolver(t *testing.T, repositor
 	ctx := plugin.NewContext(plugin.ContextOptions{
 		Container: container,
 		APIGroup:  app.Group("/api/v1"),
+		Config:    secureAdminTestOptions(config.Options{}),
 	})
 	if err := admin.FBAPlugin().Register(ctx); err != nil {
 		t.Fatalf("Register() error = %v", err)
@@ -2827,6 +2929,12 @@ func newAdminRuntimeAppWithRepositoryAndLocationResolver(t *testing.T, repositor
 func requestJSON(t *testing.T, app *fiber.App, method string, path string, body string) (*http.Response, map[string]any) {
 	t.Helper()
 	return requestJSONWithHeaders(t, app, method, path, body, nil)
+}
+
+func requestJSONWithBasicAuth(t *testing.T, app *fiber.App, method string, path string, body string, username string, password string) (*http.Response, map[string]any) {
+	t.Helper()
+	credentials := "Basic " + base64.StdEncoding.EncodeToString([]byte(username+":"+password))
+	return requestJSONWithHeaders(t, app, method, path, body, map[string]string{"Authorization": credentials})
 }
 
 func requestJSONWithHeaders(t *testing.T, app *fiber.App, method string, path string, body string, headers map[string]string) (*http.Response, map[string]any) {
@@ -2842,7 +2950,7 @@ func requestJSONWithHeaders(t *testing.T, app *fiber.App, method string, path st
 	for key, value := range headers {
 		req.Header.Set(key, value)
 	}
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, fiber.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
 	if err != nil {
 		t.Fatalf("%s %s error = %v", method, path, err)
 	}
@@ -2884,7 +2992,7 @@ func requestRaw(t *testing.T, app *fiber.App, method string, path string, body s
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, fiber.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
 	if err != nil {
 		t.Fatalf("%s %s error = %v", method, path, err)
 	}
@@ -2907,7 +3015,7 @@ func requestRawAuth(t *testing.T, app *fiber.App, method string, path string, bo
 		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, fiber.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
 	if err != nil {
 		t.Fatalf("%s %s error = %v", method, path, err)
 	}
@@ -2953,7 +3061,9 @@ func accessTokenForSession(t *testing.T, userID int64, sessionUUID string) strin
 
 func accessTokenWithIssuedAt(t *testing.T, userID int64, sessionUUID string, issuedAt time.Time) string {
 	t.Helper()
-	service := coreauth.NewJWTService(config.AuthOptions{AccessTokenTTL: time.Hour})
+	authOptions := secureAdminTestOptions(config.Options{}).Auth
+	authOptions.AccessTokenTTL = time.Hour
+	service := coreauth.NewJWTService(authOptions)
 	service.Now = func() time.Time {
 		return issuedAt
 	}
@@ -3354,6 +3464,9 @@ func assertRefreshCookie(t *testing.T, cookie string) {
 	if !strings.Contains(lower, "max-age=604800") {
 		t.Fatalf("Set-Cookie missing Max-Age=604800: %s", cookie)
 	}
+	if !strings.Contains(lower, "samesite=lax") {
+		t.Fatalf("Set-Cookie missing SameSite=Lax: %s", cookie)
+	}
 }
 
 func requireCookie(t *testing.T, header string, name string) *http.Cookie {
@@ -3367,6 +3480,105 @@ func requireCookie(t *testing.T, header string, name string) *http.Cookie {
 		t.Fatalf("Set-Cookie = %q, want %s cookie", header, name)
 	}
 	return &http.Cookie{Name: nameValue[0], Value: nameValue[1]}
+}
+
+func newAdminTestContainer(t *testing.T, captchaEnabled ...bool) *di.Container {
+	t.Helper()
+	container := di.New()
+	seed := activeAdminTestSeed(t, adminrepo.SeedData())
+	now := time.Now()
+	for index := range seed.Users {
+		if seed.Users[index].Username == "admin" {
+			seed.Users[index].LastPasswordChangedTime = &now
+		}
+	}
+	repository := adminrepo.NewMemoryRepository(seed)
+	if err := container.Provide(func() adminrepo.Repository { return repository }); err != nil {
+		t.Fatalf("Provide(admin repository) error = %v", err)
+	}
+	enableCaptcha := len(captchaEnabled) != 0 && captchaEnabled[0]
+	configProvider := adminTestConfigProvider(enableCaptcha)
+	if err := container.Provide(func() adminservice.AdminConfigProvider { return configProvider }); err != nil {
+		t.Fatalf("Provide(admin config provider) error = %v", err)
+	}
+	return container
+}
+
+func adminTestConfigProvider(captchaEnabled bool) adminservice.StaticAdminConfigProvider {
+	return adminservice.StaticAdminConfigProvider{
+		Login: adminservice.LoginConfig{
+			CaptchaEnabled: captchaEnabled,
+			CaptchaExpire:  5 * time.Minute,
+		},
+		UserSecurity: adminservice.UserSecurityConfig{
+			LockThreshold:     5,
+			LockDuration:      5 * time.Minute,
+			PasswordExpiry:    365,
+			PasswordReminder:  7,
+			HistoryCheckCount: 3,
+			MinLength:         6,
+			MaxLength:         32,
+		},
+	}
+}
+
+func activeAdminTestSeed(t *testing.T, seed adminmodel.Seed) adminmodel.Seed {
+	t.Helper()
+	seed.Users = append([]adminmodel.User(nil), seed.Users...)
+	passwordHash, err := coreauth.NewPasswordService(4).Hash("admin")
+	if len(seed.Sessions) == 0 {
+		seed.Sessions = append(seed.Sessions, adminmodel.Session{
+			ID:          1,
+			SessionUUID: "fixture-session",
+			AccessToken: "fixture-access-token",
+			Username:    "admin",
+			Nickname:    "Admin",
+			IP:          "127.0.0.1",
+			Status:      1,
+			ExpireTime:  time.Now().Add(time.Hour),
+		})
+	}
+	if err != nil {
+		t.Fatalf("Hash(test admin password) error = %v", err)
+	}
+	foundAdmin := false
+	for index := range seed.Users {
+		if seed.Users[index].Username != "admin" {
+			continue
+		}
+		seed.Users[index].Password = passwordHash
+		seed.Users[index].Status = 1
+		foundAdmin = true
+	}
+	if !foundAdmin {
+		t.Fatal("admin seed user missing")
+	}
+	seed.Sessions = append([]adminmodel.Session(nil), seed.Sessions...)
+	for index := range seed.Sessions {
+		if seed.Sessions[index].Username == "admin" {
+			seed.Sessions[index].Status = 1
+		}
+	}
+	return seed
+}
+
+func secureAdminTestOptions(options config.Options) config.Options {
+	options.Auth.JWTSecret = strings.Repeat("test-secret-", 4)
+	options.Auth.JWTIssuer = "fba-admin-test"
+	return options
+}
+func useAdminTestActor(app *fiber.App) {
+	deptID := int64(1)
+	app.Use(func(c fiber.Ctx) error {
+		c.Locals(plugin.CurrentUserLocalKey, &rbac.CurrentUser{
+			ID:           1,
+			Username:     "test-actor",
+			DeptID:       &deptID,
+			IsSuperAdmin: true,
+			IsStaff:      true,
+		})
+		return c.Next()
+	})
 }
 
 func registerRoutes(router fiber.Router, routes []plugin.Route) {

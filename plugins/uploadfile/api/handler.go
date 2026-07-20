@@ -18,7 +18,6 @@ import (
 	"github.com/yuWorm/fba-go/core/response"
 )
 
-const defaultCurrentUserID = 1
 
 type Handler struct {
 	service *service.Service
@@ -468,8 +467,7 @@ func parseOptionalTime(raw *string) (*time.Time, error) {
 func actor(c fiber.Ctx) service.Actor {
 	user, ok := c.Locals(plugin.CurrentUserLocalKey).(*rbac.CurrentUser)
 	if !ok || user == nil || user.ID <= 0 {
-		id := defaultCurrentUserID
-		return service.Actor{UserID: &id}
+		return service.Actor{}
 	}
 	id := int(user.ID)
 	return service.Actor{UserID: &id, IsSuperAdmin: user.IsSuperAdmin}

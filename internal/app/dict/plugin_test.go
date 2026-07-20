@@ -33,16 +33,16 @@ func TestDictPluginRegistersPythonCompatibleRoutes(t *testing.T) {
 		authRequired bool
 		permission   string
 	}{
-		"GET /sys/dict-types/all":              {authRequired: true},
-		"GET /sys/dict-types/:pk":              {authRequired: true},
-		"GET /sys/dict-types":                  {authRequired: true},
+		"GET /sys/dict-types/all":              {authRequired: true, permission: "dict:type:view"},
+		"GET /sys/dict-types/:pk":              {authRequired: true, permission: "dict:type:view"},
+		"GET /sys/dict-types":                  {authRequired: true, permission: "dict:type:view"},
 		"POST /sys/dict-types":                 {authRequired: true, permission: "dict:type:add"},
 		"PUT /sys/dict-types/:pk":              {authRequired: true, permission: "dict:type:edit"},
 		"DELETE /sys/dict-types":               {authRequired: true, permission: "dict:type:del"},
-		"GET /sys/dict-datas/all":              {authRequired: true},
-		"GET /sys/dict-datas/:pk":              {authRequired: true},
+		"GET /sys/dict-datas/all":              {authRequired: true, permission: "dict:data:view"},
+		"GET /sys/dict-datas/:pk":              {authRequired: true, permission: "dict:data:view"},
 		"GET /sys/dict-datas/type-codes/:code": {authRequired: true},
-		"GET /sys/dict-datas":                  {authRequired: true},
+		"GET /sys/dict-datas":                  {authRequired: true, permission: "dict:data:view"},
 		"POST /sys/dict-datas":                 {authRequired: true, permission: "dict:data:add"},
 		"PUT /sys/dict-datas/:pk":              {authRequired: true, permission: "dict:data:edit"},
 		"DELETE /sys/dict-datas":               {authRequired: true, permission: "dict:data:del"},

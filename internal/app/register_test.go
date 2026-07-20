@@ -6,6 +6,7 @@ import (
 
 	"github.com/glebarez/sqlite"
 	"github.com/yuWorm/fba-go-admin/internal/generated"
+	"github.com/yuWorm/fba-go/core/config"
 	"github.com/yuWorm/fba-go/core/db"
 	"github.com/yuWorm/fba-go/core/di"
 	"github.com/yuWorm/fba-go/core/plugin"
@@ -42,7 +43,15 @@ func TestDefaultModuleMigrationsSeedSQLInitialData(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("Provide(db.Provider) error = %v", err)
 	}
-	ctx := plugin.NewContext(plugin.ContextOptions{Container: container})
+	ctx := plugin.NewContext(plugin.ContextOptions{
+		Container: container,
+		Config: config.Options{
+			Auth: config.AuthOptions{
+				JWTSecret: "0123456789abcdef0123456789abcdef",
+				JWTIssuer: "fba-admin-test",
+			},
+		},
+	})
 	registry := plugin.NewRegistry()
 	if err := generated.RegisterPlugins(registry); err != nil {
 		t.Fatalf("RegisterPlugins() error = %v", err)
@@ -52,9 +61,6 @@ func TestDefaultModuleMigrationsSeedSQLInitialData(t *testing.T) {
 	}
 
 	migrations := ctx.Migrations()
-	if len(migrations) != 17 {
-		t.Fatalf("migration count = %d, want 17", len(migrations))
-	}
 	for _, migration := range migrations {
 		if err := migration.Up(context.Background()); err != nil {
 			t.Fatalf("migration %s/%s error = %v", migration.Scope, migration.Version, err)

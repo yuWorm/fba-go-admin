@@ -40,14 +40,11 @@ func (s *RedisStateStore) Set(ctx context.Context, state string, payload StatePa
 }
 
 func (s *RedisStateStore) Pop(ctx context.Context, state string) (StatePayload, error) {
-	raw, err := s.redis.Get(ctx, s.key(state)).Result()
+	raw, err := s.redis.GetDel(ctx, s.key(state)).Result()
 	if errors.Is(err, redis.Nil) {
 		return StatePayload{}, ErrStateNotFound
 	}
 	if err != nil {
-		return StatePayload{}, err
-	}
-	if err := s.redis.Del(ctx, s.key(state)).Err(); err != nil {
 		return StatePayload{}, err
 	}
 	var payload StatePayload

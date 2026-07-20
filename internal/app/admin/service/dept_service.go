@@ -36,6 +36,41 @@ func (s *DeptService) Get(ctx context.Context, id int) (dto.DeptDetail, error) {
 	return dto.DeptFromModel(item), nil
 }
 
+func (s *DeptService) GetForUser(ctx context.Context, id int, user *rbac.CurrentUser) (dto.DeptDetail, error) {
+	item, err := s.repo.GetDept(ctx, id)
+	if err != nil {
+		if stderrors.Is(err, repo.ErrNotFound) {
+			return dto.DeptDetail{}, deptNotFound("部门不存在", err)
+		}
+		return dto.DeptDetail{}, err
+	}
+	allowed, err := s.applyDataPermission(ctx, []model.Dept{item}, user)
+	if err != nil {
+		return dto.DeptDetail{}, err
+	}
+	if len(allowed) == 0 {
+		return dto.DeptDetail{}, deptForbidden("无权访问该部门", nil)
+	}
+	return dto.DeptFromModel(item), nil
+}
+
+func (s *DeptService) EnsureAccessible(ctx context.Context, id int, user *rbac.CurrentUser) error {
+	_, err := s.GetForUser(ctx, id, user)
+	return err
+}
+
+// EnsureParentAccessible preserves the parent-specific not-found contract while
+// also enforcing the caller's data scope for an existing parent department.
+func (s *DeptService) EnsureParentAccessible(ctx context.Context, id int, user *rbac.CurrentUser) error {
+	if _, err := s.repo.GetDept(ctx, id); err != nil {
+		if stderrors.Is(err, repo.ErrNotFound) {
+			return deptNotFound("父级部门不存在", err)
+		}
+		return err
+	}
+	return s.EnsureAccessible(ctx, id, user)
+}
+
 func (s *DeptService) Tree(ctx context.Context, filter repo.DeptFilter) ([]dto.DeptDetail, error) {
 	return s.TreeForUser(ctx, filter, nil)
 }
@@ -135,47 +170,17 @@ func deptForbidden(message string, cause error) error {
 }
 
 func (s *DeptService) applyDataPermission(ctx context.Context, items []model.Dept, user *rbac.CurrentUser) ([]model.Dept, error) {
-	if user == nil || user.IsSuperAdmin {
+	rules, unrestricted, err := dataRulesForUser(ctx, s.repo, user)
+	if err != nil {
+		return nil, err
+	}
+	if unrestricted {
 		return items, nil
 	}
-
-	var rules []model.DataRule
-	hasFilteringRole := false
-	for _, role := range user.Roles {
-		if !role.Enabled {
-			continue
-		}
-		// Python short-circuits data permission when any enabled role opts out of scope filtering.
-		if !role.IsFilterScopes {
-			return items, nil
-		}
-		hasFilteringRole = true
-		scopes, err := s.repo.RoleScopes(ctx, int(role.ID))
-		if err != nil {
-			return nil, err
-		}
-		for _, scope := range scopes {
-			if scope.Status != 1 {
-				continue
-			}
-			_, scopeRules, err := s.repo.DataScopeRules(ctx, scope.ID)
-			if err != nil {
-				return nil, err
-			}
-			rules = append(rules, scopeRules...)
-		}
-	}
-	if !hasFilteringRole {
-		return []model.Dept{}, nil
-	}
-	if len(rules) == 0 {
-		return []model.Dept{}, nil
-	}
-
 	applicable := applicableDeptRules(rules)
-	// Python skips rules whose model/column cannot apply; if nothing produces a predicate, it falls back to allow-all.
 	if len(applicable) == 0 {
-		return items, nil
+		// Missing or stale model rules must not silently widen a filtering role.
+		return []model.Dept{}, nil
 	}
 	filtered := make([]model.Dept, 0, len(items))
 	for _, item := range items {

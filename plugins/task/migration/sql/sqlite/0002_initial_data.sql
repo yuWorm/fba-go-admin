@@ -1,8 +1,8 @@
 insert into sys_menu (id, title, name, path, sort, icon, type, component, perms, status, display, cache, link, remark, parent_id, created_time, updated_time)
 values
 (66, 'page.menu.scheduler', 'Scheduler', '/scheduler', 2, 'material-symbols:automation', 0, null, null, 1, 1, 1, '', null, null, '2025-06-26 20:29:06', null),
-(67, 'page.menu.schedulerManage', 'SchedulerManage', '/scheduler/manage', 1, 'ix:scheduler', 1, '/scheduler/manage/index', null, 1, 1, 1, '', null, 66, '2025-06-26 20:29:06', null),
-(68, 'page.menu.schedulerRecord', 'SchedulerRecord', '/scheduler/record', 2, 'ix:scheduler', 1, '/scheduler/record/index', null, 1, 1, 1, '', null, 66, '2025-06-26 20:29:06', null),
+(67, 'page.menu.schedulerManage', 'SchedulerManage', '/scheduler/manage', 1, 'ix:scheduler', 1, '/scheduler/manage/index', 'sys:task:view', 1, 1, 1, '', null, 66, '2025-06-26 20:29:06', null),
+(68, 'page.menu.schedulerRecord', 'SchedulerRecord', '/scheduler/record', 2, 'ix:scheduler', 1, '/scheduler/record/index', 'sys:task:view', 1, 1, 1, '', null, 66, '2025-06-26 20:29:06', null),
 (69, '新增', 'AddScheduler', null, 0, null, 2, null, 'sys:task:add', 1, 0, 1, '', null, 67, '2025-06-26 20:29:06', null),
 (70, '修改', 'EditScheduler', null, 0, null, 2, null, 'sys:task:edit', 1, 0, 1, '', null, 67, '2025-06-26 20:29:06', null),
 (71, '删除', 'DeleteScheduler', null, 0, null, 2, null, 'sys:task:del', 1, 0, 1, '', null, 67, '2025-06-26 20:29:06', null),

@@ -7,7 +7,6 @@ import (
 	"github.com/yuWorm/fba-go/core/response"
 )
 
-const defaultCurrentUserID = 1
 
 func (h Handler) CurrentUser(c fiber.Ctx) error {
 	user, err := h.users.Current(c.RequestCtx(), currentUserID(c))
@@ -20,7 +19,7 @@ func (h Handler) CurrentUser(c fiber.Ctx) error {
 func currentUserID(c fiber.Ctx) int {
 	user := currentUser(c)
 	if user == nil || user.ID <= 0 {
-		return defaultCurrentUserID
+		return 0
 	}
 	return int(user.ID)
 }

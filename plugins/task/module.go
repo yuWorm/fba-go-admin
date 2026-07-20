@@ -57,16 +57,26 @@ func (Module) Register(ctx plugin.Context) error {
 
 	leader := service.LeaderLease(service.NoopLeaderLease{})
 	var redisClient redisx.RedisClient
-	if ctx.Container().Resolve(&redisClient) && redisClient != nil {
+	var taskRedisClient coretask.BackendRedisClient
+	if ctx.Container().Resolve(&taskRedisClient) && taskRedisClient != nil {
+		redisClient = taskRedisClient
+	} else {
+		_ = ctx.Container().Resolve(&redisClient)
+	}
+	if redisClient != nil {
 		nodeID, _ := os.Hostname()
 		if nodeID == "" {
 			nodeID = "fba-go"
+		}
+		lockKey := ctx.Config().Task.SchedulerLockKey
+		if lockKey == "" {
+			lockKey = redisx.NewKeys(ctx.Config().Redis.KeyPrefix).SchedulerLeader()
 		}
 		ttl := ctx.Config().Task.SchedulerLockTTL
 		if ttl <= 0 {
 			ttl = 30 * time.Second
 		}
-		leader = service.NewRedisLeaderLease(redisClient, redisx.NewKeys(ctx.Config().Redis.KeyPrefix).SchedulerLeader(), nodeID, ttl)
+		leader = service.NewRedisLeaderLease(redisClient, lockKey, nodeID, ttl)
 	}
 
 	svc := service.New(repository, registry, executor, leader, service.WithRealtimeHub(hub))

@@ -166,6 +166,16 @@ func (s *Service) Callback(ctx context.Context, source string, code string, stat
 	if err != nil {
 		return CallbackResult{}, err
 	}
+	// Consume the state before any provider network request. Invalid or replayed
+	// callbacks must not trigger outbound token exchanges, and every callback
+	// attempt is single-use even when the provider later rejects its code.
+	payload, err := s.stateStore.Pop(ctx, state)
+	if err != nil {
+		if errors.Is(err, ErrStateNotFound) {
+			return CallbackResult{}, forbiddenError("OAuth2 状态信息无效或缺失", err)
+		}
+		return CallbackResult{}, err
+	}
 	providerUser, err := provider.UserInfo(ctx, code, s.redirectURI(normalized))
 	if err != nil {
 		if errors.Is(err, ErrProviderNotConfigured) {
@@ -175,13 +185,6 @@ func (s *Service) Callback(ctx context.Context, source string, code string, stat
 	}
 	account, err := oauth2AccountFromProvider(normalized, providerUser)
 	if err != nil {
-		return CallbackResult{}, err
-	}
-	payload, err := s.stateStore.Pop(ctx, state)
-	if err != nil {
-		if errors.Is(err, ErrStateNotFound) {
-			return CallbackResult{}, forbiddenError("OAuth2 状态信息无效或缺失", err)
-		}
 		return CallbackResult{}, err
 	}
 	if payload.Type == AuthTypeBinding {
