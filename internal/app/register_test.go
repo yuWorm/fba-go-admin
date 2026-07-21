@@ -61,14 +61,32 @@ func TestDefaultModuleMigrationsSeedSQLInitialData(t *testing.T) {
 	}
 
 	migrations := ctx.Migrations()
+	customMenuInserted := false
 	for _, migration := range migrations {
+		if !customMenuInserted && migration.Scope != "plugin:admin" {
+			// User plugins may allocate menu rows before built-in plugin seeds run.
+			// Reserve the first historical plugin ID to guard against fixed-ID seeds.
+			if err := provider.Write().Exec(
+				"insert into sys_menu (id, title, name) values (?, ?, ?)",
+				51,
+				"custom.menu",
+				"CustomMenu",
+			).Error; err != nil {
+				t.Fatalf("insert custom menu error = %v", err)
+			}
+			customMenuInserted = true
+		}
 		if err := migration.Up(context.Background()); err != nil {
 			t.Fatalf("migration %s/%s error = %v", migration.Scope, migration.Version, err)
 		}
 	}
+	if !customMenuInserted {
+		t.Fatal("no non-admin migration found")
+	}
 
 	assertTableCount(t, provider, "sys_user", "username = 'admin'", 1)
 	assertTableCount(t, provider, "sys_menu", "name in ('System', 'PluginConfig', 'PluginDict', 'PluginNotice', 'AddScheduler')", 5)
+	assertTableCount(t, provider, "sys_menu", "id = 51 and name = 'CustomMenu'", 1)
 	assertTableCount(t, provider, "sys_config", "key = 'LOGIN_CAPTCHA_ENABLED'", 1)
 	assertTableCount(t, provider, "sys_config", "deleted = 0 and type = 'USER_SECURITY'", 9)
 	assertTableCount(t, provider, "sys_dict_type", "code = 'sys_status'", 1)
