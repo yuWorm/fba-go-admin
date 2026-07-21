@@ -166,6 +166,8 @@ github.com/xyproto/randomstring v1.0.5 h1:YtlWPoRdgMu3NZtP45drfy1GKoojuR7hmRcnhZ
 github.com/xyproto/randomstring v1.0.5/go.mod h1:rgmS5DeNXLivK7YprL0pY+lTuhNQW3iGxZ18UQApw/E=
 github.com/yuWorm/fba-go v0.0.3 h1:YT4RI7xBoZ6+HqucO6bBxemDn4walACJnrnTzS8/p3E=
 github.com/yuWorm/fba-go v0.0.3/go.mod h1:v5ZfxKYUcXV2Hi50nvvoSkfD+gI8Xacq4TFtIjSn5JM=
+github.com/yuWorm/fba-go v0.0.6 h1:4pDM68SipfTNEC/8TsrZrBZ3MS9OnrwtTjIRblzD9xs=
+github.com/yuWorm/fba-go v0.0.6/go.mod h1:eSYKdGJDsKKtS6qyDRXP+APrdP1NMuHNBPINDGtcTsY=
 github.com/yuin/goldmark v1.4.13/go.mod h1:6yULJ656Px+3vBD8DxQVa3kxgyrAnzto9xy5taEt/CY=
 github.com/zeebo/xxh3 v1.0.2 h1:xZmwmqxHZA8AI603jOQ0tMqmBr9lPeFwGg6d+xy9DC0=
 github.com/zeebo/xxh3 v1.0.2/go.mod h1:5NWz9Sef7zIDm2JHfFlcQvNekmcEl9ekUZQQKCYaDcA=
