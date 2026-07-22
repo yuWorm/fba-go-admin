@@ -17,7 +17,7 @@ import (
 func TestBootstrapAdminCommandUsesConfiguredPassword(t *testing.T) {
 	const password = "Admin@Local2026!"
 	repository := repo.NewMemoryRepository(repo.SeedData())
-	runtime := &bootstrapCommandTestRuntime{}
+	runtime := &adminCommandTestRuntime{}
 
 	if err := bootstrapAdminCommand(repository, password).Run(context.Background(), runtime, nil); err != nil {
 		t.Fatalf("bootstrap command error = %v", err)
@@ -86,11 +86,11 @@ func TestReadTerminalBootstrapPasswordRejectsMismatchedConfirmation(t *testing.T
 	}
 }
 
-type bootstrapCommandTestRuntime struct {
+type adminCommandTestRuntime struct {
 	output bytes.Buffer
 }
 
-func (*bootstrapCommandTestRuntime) Container() *di.Container { return nil }
-func (*bootstrapCommandTestRuntime) Config() config.Options   { return config.Options{} }
-func (r *bootstrapCommandTestRuntime) Output() io.Writer      { return &r.output }
-func (*bootstrapCommandTestRuntime) ErrorOutput() io.Writer   { return io.Discard }
+func (*adminCommandTestRuntime) Container() *di.Container { return nil }
+func (*adminCommandTestRuntime) Config() config.Options   { return config.Options{} }
+func (r *adminCommandTestRuntime) Output() io.Writer      { return &r.output }
+func (*adminCommandTestRuntime) ErrorOutput() io.Writer   { return io.Discard }

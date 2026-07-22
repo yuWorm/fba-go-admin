@@ -43,27 +43,53 @@ func bootstrapAdminCommand(repository repo.Repository, configuredPassword string
 	}
 }
 
+type confirmedPasswordPrompt struct {
+	name         string
+	password     string
+	confirmation string
+}
+
+var bootstrapPasswordPrompt = confirmedPasswordPrompt{
+	name:         "bootstrap",
+	password:     "Admin password: ",
+	confirmation: "Confirm admin password: ",
+}
+
+var setPasswordPrompt = confirmedPasswordPrompt{
+	name:         "new",
+	password:     "New password: ",
+	confirmation: "Confirm new password: ",
+}
+
 func readBootstrapPassword(input *os.File, output io.Writer) (string, error) {
-	// Terminals use no-echo reads for operator convenience without exposing the
-	// password. Redirected stdin remains supported for secret-manager automation.
+	return readConfirmedPassword(input, output, bootstrapPasswordPrompt, term.ReadPassword)
+}
+
+func readSetPassword(input *os.File, output io.Writer) (string, error) {
+	return readConfirmedPassword(input, output, setPasswordPrompt, term.ReadPassword)
+}
+
+func readConfirmedPassword(input *os.File, output io.Writer, prompts confirmedPasswordPrompt, readPassword terminalPasswordReader) (string, error) {
+	// Terminals use no-echo reads, while redirected stdin accepts two lines for
+	// secret-manager automation without exposing a password in process arguments.
 	if term.IsTerminal(int(input.Fd())) {
-		return readTerminalBootstrapPassword(input, output, term.ReadPassword)
+		return readTerminalConfirmedPassword(input, output, prompts, readPassword)
 	}
 
 	scanner := bufio.NewScanner(input)
 	scanner.Buffer(make([]byte, 128), 4096)
 	if !scanner.Scan() {
-		return "", fmt.Errorf("bootstrap password is required on stdin")
+		return "", fmt.Errorf("%s password is required on stdin", prompts.name)
 	}
 	password := scanner.Text()
 	if !scanner.Scan() {
-		return "", fmt.Errorf("bootstrap password confirmation is required on stdin")
+		return "", fmt.Errorf("%s password confirmation is required on stdin", prompts.name)
 	}
 	if err := scanner.Err(); err != nil {
-		return "", fmt.Errorf("read bootstrap password: %w", err)
+		return "", fmt.Errorf("read %s password: %w", prompts.name, err)
 	}
 	if password != scanner.Text() {
-		return "", fmt.Errorf("bootstrap password confirmation does not match")
+		return "", fmt.Errorf("%s password confirmation does not match", prompts.name)
 	}
 	return password, nil
 }
@@ -71,30 +97,34 @@ func readBootstrapPassword(input *os.File, output io.Writer) (string, error) {
 type terminalPasswordReader func(fd int) ([]byte, error)
 
 func readTerminalBootstrapPassword(input *os.File, output io.Writer, readPassword terminalPasswordReader) (string, error) {
-	password, err := promptBootstrapPassword(input, output, "Admin password: ", readPassword)
+	return readTerminalConfirmedPassword(input, output, bootstrapPasswordPrompt, readPassword)
+}
+
+func readTerminalConfirmedPassword(input *os.File, output io.Writer, prompts confirmedPasswordPrompt, readPassword terminalPasswordReader) (string, error) {
+	password, err := promptPassword(input, output, prompts.name, prompts.password, readPassword)
 	if err != nil {
 		return "", err
 	}
-	confirmation, err := promptBootstrapPassword(input, output, "Confirm admin password: ", readPassword)
+	confirmation, err := promptPassword(input, output, prompts.name, prompts.confirmation, readPassword)
 	if err != nil {
 		return "", err
 	}
 	if password != confirmation {
-		return "", fmt.Errorf("bootstrap password confirmation does not match")
+		return "", fmt.Errorf("%s password confirmation does not match", prompts.name)
 	}
 	return password, nil
 }
 
-func promptBootstrapPassword(input *os.File, output io.Writer, prompt string, readPassword terminalPasswordReader) (string, error) {
+func promptPassword(input *os.File, output io.Writer, name string, prompt string, readPassword terminalPasswordReader) (string, error) {
 	if _, err := fmt.Fprint(output, prompt); err != nil {
-		return "", fmt.Errorf("write bootstrap password prompt: %w", err)
+		return "", fmt.Errorf("write %s password prompt: %w", name, err)
 	}
 	password, readErr := readPassword(int(input.Fd()))
 	if _, err := fmt.Fprintln(output); readErr == nil && err != nil {
-		return "", fmt.Errorf("finish bootstrap password prompt: %w", err)
+		return "", fmt.Errorf("finish %s password prompt: %w", name, err)
 	}
 	if readErr != nil {
-		return "", fmt.Errorf("read bootstrap password: %w", readErr)
+		return "", fmt.Errorf("read %s password: %w", name, readErr)
 	}
 	return string(password), nil
 }

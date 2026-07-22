@@ -15,7 +15,7 @@ require (
 	github.com/mojocn/base64Captcha v1.3.8
 	github.com/pquerna/otp v1.5.0
 	github.com/redis/go-redis/v9 v9.18.0
-	github.com/yuWorm/fba-go v0.0.10
+	github.com/yuWorm/fba-go v0.0.11
 	golang.org/x/term v0.43.0
 	gorm.io/driver/mysql v1.6.0
 	gorm.io/gorm v1.30.0

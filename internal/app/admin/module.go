@@ -3,6 +3,7 @@ package admin
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 
 	adminapi "github.com/yuWorm/fba-go-admin/internal/app/admin/api"
@@ -86,6 +87,13 @@ func (Module) Register(ctx plugin.Context) error {
 		return err
 	}
 	if err := ctx.Command(bootstrapAdminCommand(repository, ctx.Config().Auth.AdminBootstrapPassword)); err != nil {
+		return err
+	}
+	if err := ctx.Command(setAdminPasswordCommand(
+		repository,
+		deferredAdminConfigProvider{resolver: ctx.Container()},
+		os.Stdin,
+	)); err != nil {
 		return err
 	}
 

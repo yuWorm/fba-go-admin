@@ -35,6 +35,18 @@ either value. The generated development scaffold sets
 `Admin@Local2026!`; shared and deployed configuration must replace or remove
 that local-only credential.
 
+Reset an existing user's password through the same runtime:
+
+```bash
+go run ./cmd/api admin set-password [username]
+```
+
+The username defaults to `admin`. The command reads and confirms the new
+password without echoing it, applies the configured password policy and
+history checks, then revokes the user's active sessions. Redirected stdin may
+supply the password and confirmation as two lines for secret-manager
+automation; the password is never accepted as a command argument.
+
 ## TOTP two-factor authentication
 
 Admin accounts can bind a standard authenticator app through the protected
