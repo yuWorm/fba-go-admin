@@ -81,7 +81,7 @@ func (Module) Register(ctx plugin.Context) error {
 	}); err != nil {
 		return err
 	}
-	if err := ctx.Command(bootstrapAdminCommand(repository)); err != nil {
+	if err := ctx.Command(bootstrapAdminCommand(repository, ctx.Config().Auth.AdminBootstrapPassword)); err != nil {
 		return err
 	}
 

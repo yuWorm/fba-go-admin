@@ -20,6 +20,21 @@ go get github.com/yuWorm/fba-go-admin@v0.1.0
 fbago plugin sync
 ```
 
+## Bootstrap administrator
+
+Admin seed data deliberately creates a disabled `admin` account without a
+compiled-in password. Activate it exactly once after running migrations:
+
+```bash
+go run ./cmd/api admin bootstrap
+```
+
+`ADMIN_BOOTSTRAP_PASSWORD` supplies the password non-interactively. When it is
+empty, the command prompts for the password and confirmation without echoing
+either value. The generated development scaffold sets
+`Admin@Local2026!`; shared and deployed configuration must replace or remove
+that local-only credential.
+
 ## Development
 
 Use the published `fba-go` dependency:
