@@ -61,6 +61,9 @@ func (Module) Register(ctx plugin.Context) error {
 		if err := ctx.Migration(adminmigration.TwoFactorMigration(provider)); err != nil {
 			return err
 		}
+		if err := ctx.Migration(adminmigration.SQLiteMenuParityMigration(provider)); err != nil {
+			return err
+		}
 	}
 	var redisClient service.RedisClient
 	_ = ctx.Container().Resolve(&redisClient)

@@ -240,8 +240,8 @@ func TestAdminPluginRegistersMigrationWhenDBProviderExists(t *testing.T) {
 	}
 
 	migrations := ctx.Migrations()
-	if len(migrations) != 7 {
-		t.Fatalf("migrations = %d, want 7", len(migrations))
+	if len(migrations) != 8 {
+		t.Fatalf("migrations = %d, want 8", len(migrations))
 	}
 	versions := map[string]bool{}
 	for _, migration := range migrations {
@@ -250,8 +250,8 @@ func TestAdminPluginRegistersMigrationWhenDBProviderExists(t *testing.T) {
 		}
 		versions[migration.Version] = true
 	}
-	if !versions["0001"] || !versions["0002"] || !versions["0003"] || !versions["0004"] || !versions["0005"] || !versions["0006"] || !versions["0007"] {
-		t.Fatalf("migration versions = %v, want 0001 through 0007", versions)
+	if !versions["0001"] || !versions["0002"] || !versions["0003"] || !versions["0004"] || !versions["0005"] || !versions["0006"] || !versions["0007"] || !versions["0008"] {
+		t.Fatalf("migration versions = %v, want 0001 through 0008", versions)
 	}
 }
 

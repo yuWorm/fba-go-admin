@@ -30,6 +30,9 @@ var postgresqlUserDeletedDefaultSQL string
 //go:embed sql/sqlite/0004_user_deleted_default.sql
 var sqliteUserDeletedDefaultSQL string
 
+//go:embed sql/sqlite/0008_menu_parity.sql
+var sqliteMenuParitySQL string
+
 func AutoMigrate(provider db.Provider) coremigration.Migration {
 	return coremigration.Migration{
 		Scope:    "plugin:admin",
@@ -180,6 +183,25 @@ func TwoFactorMigration(provider db.Provider) coremigration.Migration {
 		Checksum: "go:admin:0007-user-totp",
 		Up: func(ctx context.Context) error {
 			return provider.Write().WithContext(ctx).AutoMigrate(&model.UserTwoFactor{})
+		},
+	}
+}
+
+// SQLiteMenuParityMigration restores the Admin-owned menu rows omitted by the
+// original SQLite seed. Other dialects already received the complete menu tree.
+func SQLiteMenuParityMigration(provider db.Provider) coremigration.Migration {
+	return coremigration.Migration{
+		Scope:    "plugin:admin",
+		Version:  "0008",
+		Name:     "admin SQLite menu parity",
+		Checksum: "sql:admin:0008-sqlite-menu-parity",
+		Up: func(ctx context.Context) error {
+			if provider.Write().Dialector.Name() != "sqlite" {
+				return nil
+			}
+			return appmigration.ExecuteSQL(ctx, provider, appmigration.SQLScripts{
+				SQLite: sqliteMenuParitySQL,
+			})
 		},
 	}
 }
