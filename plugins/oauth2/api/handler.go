@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -72,6 +73,17 @@ func (h Handler) callback(c fiber.Ctx, source string) error {
 	if result.Binding {
 		return c.Redirect().Status(fiber.StatusFound).To(h.service.Settings().FrontendBindingRedirectURI)
 	}
+	if result.TwoFactorRequired {
+		redirectURL, err := twoFactorRedirectURL(
+			h.service.Settings().FrontendLoginRedirectURI,
+			result.TwoFactorChallengeToken,
+			result.TwoFactorChallengeExpiresIn,
+		)
+		if err != nil {
+			return err
+		}
+		return c.Redirect().Status(fiber.StatusFound).To(redirectURL)
+	}
 	h.setRefreshCookie(c, result.Refresh)
 	redirectURL, err := loginRedirectURL(h.service.Settings().FrontendLoginRedirectURI, result.AccessToken, result.SessionUUID)
 	if err != nil {
@@ -111,6 +123,19 @@ func loginRedirectURL(base string, accessToken string, sessionUUID string) (stri
 	query := parsed.Query()
 	query.Set("access_token", accessToken)
 	query.Set("session_uuid", sessionUUID)
+	parsed.RawQuery = query.Encode()
+	return parsed.String(), nil
+}
+
+func twoFactorRedirectURL(base string, challengeToken string, expiresIn int) (string, error) {
+	parsed, err := url.Parse(base)
+	if err != nil {
+		return "", err
+	}
+	query := parsed.Query()
+	query.Set("two_factor_required", "true")
+	query.Set("two_factor_challenge_token", challengeToken)
+	query.Set("two_factor_challenge_expires_in", strconv.Itoa(expiresIn))
 	parsed.RawQuery = query.Encode()
 	return parsed.String(), nil
 }

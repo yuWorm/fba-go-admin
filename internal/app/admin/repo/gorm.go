@@ -9,6 +9,7 @@ import (
 	"github.com/yuWorm/fba-go-admin/internal/app/admin/model"
 	"github.com/yuWorm/fba-go/core/db"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const pluginChangedStateKey = "plugins_changed"
@@ -88,6 +89,9 @@ func (r *GORMRepository) Seed(ctx context.Context) error {
 		if err := seedIfEmpty(tx, &model.UserPasswordHistory{}, r.seed.UserPasswordHistories); err != nil {
 			return err
 		}
+		if err := seedIfEmpty(tx, &model.UserTwoFactor{}, r.seed.UserTwoFactors); err != nil {
+			return err
+		}
 		if err := seedIfEmpty(tx, &model.Role{}, r.seed.Roles); err != nil {
 			return err
 		}
@@ -128,21 +132,170 @@ func (r *GORMRepository) Seed(ctx context.Context) error {
 	})
 }
 
+// User identity and credential reads deliberately use the primary connection:
+// accepting stale passwords or account status from a replica can bypass session
+// revocation and the first stage of two-factor authentication.
 func (r *GORMRepository) GetUser(ctx context.Context, id int) (model.User, error) {
 	var item model.User
-	err := r.provider.Read().WithContext(ctx).Where("id = ? AND deleted = ?", id, 0).First(&item).Error
+	err := r.provider.Write().WithContext(ctx).Where("id = ? AND deleted = ?", id, 0).First(&item).Error
 	return item, mapGORMError(err)
+}
+
+// Security-sensitive TOTP reads use the write connection so a lagging replica
+// cannot resurrect an expired challenge or stale replay counter.
+func (r *GORMRepository) GetUserTwoFactor(ctx context.Context, userID int) (model.UserTwoFactor, error) {
+	var item model.UserTwoFactor
+	err := r.provider.Write().WithContext(ctx).Where("user_id = ?", userID).First(&item).Error
+	return item, mapGORMError(err)
+}
+
+func (r *GORMRepository) GetUserTwoFactorByChallenge(ctx context.Context, challengeHash string, now time.Time) (model.UserTwoFactor, error) {
+	var item model.UserTwoFactor
+	err := r.provider.Write().WithContext(ctx).
+		Where("challenge_hash = ? AND enabled = ? AND challenge_expires_at > ?", challengeHash, true, now).
+		First(&item).Error
+	return item, mapGORMError(err)
+}
+
+func (r *GORMRepository) SavePendingUserTwoFactor(ctx context.Context, item model.UserTwoFactor) (bool, error) {
+	database := r.provider.Write().WithContext(ctx)
+	now := time.Now()
+	updates := map[string]any{
+		"secret_ciphertext":    item.SecretCiphertext,
+		"setup_expires_at":     item.SetupExpiresAt,
+		"enabled":              false,
+		"last_used_step":       -1,
+		"challenge_hash":       nil,
+		"challenge_expires_at": nil,
+		"challenge_attempts":   0,
+		"updated_time":         now,
+	}
+	result := database.Model(&model.UserTwoFactor{}).
+		Where("user_id = ? AND enabled = ?", item.UserID, false).
+		Updates(updates)
+	if result.Error != nil {
+		return false, result.Error
+	}
+	if result.RowsAffected > 0 {
+		return true, nil
+	}
+	item.Enabled = false
+	item.LastUsedStep = -1
+	item.ChallengeHash = nil
+	item.ChallengeExpiresAt = nil
+	item.ChallengeAttempts = 0
+	item.CreatedTime = now
+	item.UpdatedTime = now
+	result = database.Clauses(clause.OnConflict{DoNothing: true}).Create(&item)
+	if result.Error != nil {
+		return false, result.Error
+	}
+	return result.RowsAffected > 0, nil
+}
+
+func (r *GORMRepository) EnableUserTwoFactor(ctx context.Context, userID int, expectedCiphertext string, lastUsedStep int64, now time.Time) (bool, error) {
+	result := r.provider.Write().WithContext(ctx).Model(&model.UserTwoFactor{}).
+		Where("user_id = ? AND enabled = ? AND secret_ciphertext = ? AND setup_expires_at > ?", userID, false, expectedCiphertext, now).
+		Updates(map[string]any{
+			"enabled":          true,
+			"last_used_step":   lastUsedStep,
+			"setup_expires_at": nil,
+			"updated_time":     time.Now(),
+		})
+	return result.RowsAffected > 0, result.Error
+}
+
+func (r *GORMRepository) AdvanceUserTwoFactorStep(ctx context.Context, userID int, step int64) (bool, error) {
+	result := r.provider.Write().WithContext(ctx).Model(&model.UserTwoFactor{}).
+		Where("user_id = ? AND enabled = ? AND last_used_step < ?", userID, true, step).
+		Updates(map[string]any{
+			"last_used_step": step,
+			"updated_time":   time.Now(),
+		})
+	return result.RowsAffected > 0, result.Error
+}
+
+func (r *GORMRepository) CreateUserTwoFactorChallenge(ctx context.Context, userID int, challengeHash string, expiresAt time.Time) (bool, error) {
+	result := r.provider.Write().WithContext(ctx).Model(&model.UserTwoFactor{}).
+		Where("user_id = ? AND enabled = ?", userID, true).
+		Updates(map[string]any{
+			"challenge_hash":       challengeHash,
+			"challenge_expires_at": expiresAt,
+			"challenge_attempts":   0,
+			"updated_time":         time.Now(),
+		})
+	return result.RowsAffected > 0, result.Error
+}
+
+func (r *GORMRepository) RecordUserTwoFactorChallengeFailure(ctx context.Context, challengeHash string, now time.Time, maxAttempts int) error {
+	database := r.provider.Write().WithContext(ctx)
+	for retry := 0; retry <= maxAttempts; retry++ {
+		var item model.UserTwoFactor
+		err := database.Select("user_id", "challenge_attempts").
+			Where("challenge_hash = ? AND enabled = ? AND challenge_expires_at > ?", challengeHash, true, now).
+			First(&item).Error
+		if err != nil {
+			return mapGORMError(err)
+		}
+		nextAttempts := item.ChallengeAttempts + 1
+		updates := map[string]any{
+			"challenge_attempts": nextAttempts,
+			"updated_time":       time.Now(),
+		}
+		if nextAttempts >= maxAttempts {
+			updates["challenge_hash"] = nil
+			updates["challenge_expires_at"] = nil
+		}
+		result := database.Model(&model.UserTwoFactor{}).
+			Where("user_id = ? AND challenge_hash = ? AND challenge_attempts = ? AND challenge_expires_at > ?",
+				item.UserID, challengeHash, item.ChallengeAttempts, now).
+			Updates(updates)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected > 0 {
+			return nil
+		}
+	}
+	return ErrNotFound
+}
+
+func (r *GORMRepository) ConsumeUserTwoFactorChallenge(
+	ctx context.Context,
+	userID int,
+	challengeHash string,
+	step int64,
+	now time.Time,
+	maxAttempts int,
+) (bool, error) {
+	result := r.provider.Write().WithContext(ctx).Model(&model.UserTwoFactor{}).
+		Where(
+			"user_id = ? AND enabled = ? AND challenge_hash = ? AND challenge_expires_at > ? AND challenge_attempts < ? AND last_used_step < ?",
+			userID, true, challengeHash, now, maxAttempts, step,
+		).
+		Updates(map[string]any{
+			"last_used_step":       step,
+			"challenge_hash":       nil,
+			"challenge_expires_at": nil,
+			"challenge_attempts":   0,
+			"updated_time":         time.Now(),
+		})
+	return result.RowsAffected > 0, result.Error
+}
+
+func (r *GORMRepository) DeleteUserTwoFactor(ctx context.Context, userID int) error {
+	return r.provider.Write().WithContext(ctx).Where("user_id = ?", userID).Delete(&model.UserTwoFactor{}).Error
 }
 
 func (r *GORMRepository) GetUserByUsername(ctx context.Context, username string) (model.User, error) {
 	var item model.User
-	err := r.provider.Read().WithContext(ctx).Where("username = ? AND deleted = ?", username, 0).First(&item).Error
+	err := r.provider.Write().WithContext(ctx).Where("username = ? AND deleted = ?", username, 0).First(&item).Error
 	return item, mapGORMError(err)
 }
 
 func (r *GORMRepository) GetUserByEmail(ctx context.Context, email string) (model.User, error) {
 	var item model.User
-	err := r.provider.Read().WithContext(ctx).Where("email = ? AND deleted = ?", email, 0).First(&item).Error
+	err := r.provider.Write().WithContext(ctx).Where("email = ? AND deleted = ?", email, 0).First(&item).Error
 	return item, mapGORMError(err)
 }
 
@@ -246,9 +399,21 @@ func (r *GORMRepository) UpdateUserLoginTime(ctx context.Context, id int, loginT
 }
 
 func (r *GORMRepository) ResetUserPassword(ctx context.Context, id int, password string) error {
-	return updateUserColumns(r.provider.Write().WithContext(ctx), id, map[string]any{
-		"password":                   password,
-		"last_password_changed_time": time.Now(),
+	return r.provider.Write().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := updateUserColumns(tx, id, map[string]any{
+			"password":                   password,
+			"last_password_changed_time": time.Now(),
+		}); err != nil {
+			return err
+		}
+		// Password changes invalidate unfinished first-factor assertions without
+		// removing the user's established TOTP binding.
+		return tx.Model(&model.UserTwoFactor{}).Where("user_id = ?", id).Updates(map[string]any{
+			"challenge_hash":       nil,
+			"challenge_expires_at": nil,
+			"challenge_attempts":   0,
+			"updated_time":         time.Now(),
+		}).Error
 	})
 }
 
@@ -300,6 +465,9 @@ func (r *GORMRepository) UpdateUserPermission(ctx context.Context, id int, permi
 func (r *GORMRepository) DeleteUser(ctx context.Context, id int) error {
 	return r.provider.Write().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("user_id = ?", id).Delete(&UserRole{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("user_id = ?", id).Delete(&model.UserTwoFactor{}).Error; err != nil {
 			return err
 		}
 		result := tx.Model(&model.User{}).Where("id = ? AND deleted = ?", id, 0).Updates(map[string]any{

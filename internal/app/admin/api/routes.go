@@ -7,9 +7,14 @@ func AuthRoutes(h Handler) []plugin.Route {
 		plugin.GET("/auth/captcha", "Get captcha", h.Captcha),
 		plugin.POST("/auth/login/swagger", "Swagger login", h.LoginSwagger),
 		plugin.POST("/auth/login", "Login", h.Login),
+		plugin.POST("/auth/login/2fa", "Complete two-factor login", h.CompleteTwoFactorLogin),
 		plugin.POST("/auth/refresh", "Refresh token", h.Refresh),
 		plugin.POST("/auth/logout", "Logout", h.Logout),
 		plugin.GET("/auth/codes", "Permission codes", h.Codes, plugin.Auth()),
+		plugin.GET("/auth/2fa", "Get two-factor status", h.TwoFactorStatus, plugin.Auth()),
+		plugin.POST("/auth/2fa/setup", "Begin two-factor setup", h.BeginTwoFactorSetup, plugin.Auth()),
+		plugin.POST("/auth/2fa/confirm", "Confirm two-factor setup", h.ConfirmTwoFactorSetup, plugin.Auth()),
+		plugin.DELETE("/auth/2fa", "Disable two-factor authentication", h.DisableTwoFactor, plugin.Auth()),
 	}
 }
 
@@ -26,6 +31,7 @@ func UserRoutes(h Handler) []plugin.Route {
 		plugin.PUT("/sys/users/me/email", "Update current user email", h.UpdateCurrentUserEmail, plugin.Auth()),
 		plugin.PUT("/sys/users/:pk/permissions", "Update user permissions", h.UpdateUserPermission, plugin.Superuser()),
 		plugin.PUT("/sys/users/:pk/password", "Reset user password", h.ResetUserPassword, plugin.Superuser()),
+		plugin.DELETE("/sys/users/:pk/2fa", "Reset user two-factor authentication", h.ResetUserTwoFactor, plugin.Superuser()),
 		plugin.PUT("/sys/users/:pk", "Update user", h.UpdateUser, plugin.Superuser()),
 		plugin.DELETE("/sys/users/:pk", "Delete user", h.DeleteUser, plugin.Auth(), plugin.Perm("sys:user:del")),
 	}

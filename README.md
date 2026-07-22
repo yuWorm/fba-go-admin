@@ -35,6 +35,28 @@ either value. The generated development scaffold sets
 `Admin@Local2026!`; shared and deployed configuration must replace or remove
 that local-only credential.
 
+## TOTP two-factor authentication
+
+Admin accounts can bind a standard authenticator app through the protected
+`/api/v1/auth/2fa` endpoints. Password and OAuth2 logins return
+`two_factor_required`, a single-use `two_factor_challenge_token`, and its
+expiry instead of creating a session when TOTP is enabled. Complete the login
+with `POST /api/v1/auth/login/2fa`.
+
+Set `TOTP_ENCRYPTION_KEY` to an application-specific secret of at least 32
+bytes. It defaults to `TOKEN_SECRET_KEY`, but a dedicated stable key prevents
+JWT signing-key rotation from making existing TOTP bindings unreadable. TOTP
+secrets are AES-GCM encrypted at rest; challenge tokens are hashed, expire
+after five minutes, permit five attempts, and are consumed atomically.
+
+Binding lifecycle:
+
+- `GET /api/v1/auth/2fa`: current binding status.
+- `POST /api/v1/auth/2fa/setup`: re-authenticate with the current password and
+  receive the provisioning URI and QR image.
+- `POST /api/v1/auth/2fa/confirm`: confirm the first authenticator code.
+- `DELETE /api/v1/auth/2fa`: disable TOTP with the current password and code.
+- `DELETE /api/v1/sys/users/:pk/2fa`: superuser recovery for a lost device.
 ## Development
 
 Use the published `fba-go` dependency:

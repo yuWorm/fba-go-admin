@@ -13,10 +13,12 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/pquerna/otp/totp"
 	adminplugin "github.com/yuWorm/fba-go-admin/internal/app/admin"
 	adminrepo "github.com/yuWorm/fba-go-admin/internal/app/admin/repo"
 	adminservice "github.com/yuWorm/fba-go-admin/internal/app/admin/service"
 	oauth2plugin "github.com/yuWorm/fba-go-admin/plugins/oauth2"
+	oauth2model "github.com/yuWorm/fba-go-admin/plugins/oauth2/model"
 	"github.com/yuWorm/fba-go-admin/plugins/oauth2/repo"
 	"github.com/yuWorm/fba-go-admin/plugins/oauth2/service"
 	"github.com/yuWorm/fba-go/core/config"
@@ -171,6 +173,78 @@ func TestOAuth2LoginCallbackIssuesAdminCompatibleToken(t *testing.T) {
 	current := envelopeMap(t, body)
 	if current["username"] != "fixture_github" {
 		t.Fatalf("current user username = %v, want fixture_github", current["username"])
+	}
+}
+
+func TestOAuth2LoginRequiresTOTPBeforeIssuingAdminSession(t *testing.T) {
+	ctx := context.Background()
+	adminRepository := adminrepo.NewMemoryRepository(adminrepo.SeedData())
+	if err := adminservice.BootstrapAdmin(ctx, adminRepository, "admin", "OAuth2Admin123!"); err != nil {
+		t.Fatalf("BootstrapAdmin() error = %v", err)
+	}
+	authService := adminservice.NewAuthServiceWithOptions(adminRepository, adminservice.AuthServiceOptions{
+		ConfigProvider: adminservice.StaticAdminConfigProvider{
+			Login: adminservice.LoginConfig{CaptchaEnabled: false},
+		},
+		Auth: config.AuthOptions{
+			JWTSecret:         "0123456789abcdef0123456789abcdef",
+			JWTIssuer:         "oauth2-two-factor-test",
+			TOTPEncryptionKey: "abcdef0123456789abcdef0123456789",
+		},
+		TwoFactorIssuer: "OAuth2 TOTP Test",
+	})
+	setup, err := authService.BeginTwoFactorSetup(ctx, 1, "OAuth2Admin123!")
+	if err != nil {
+		t.Fatalf("BeginTwoFactorSetup() error = %v", err)
+	}
+	code, err := totp.GenerateCode(setup.Secret, time.Now())
+	if err != nil {
+		t.Fatalf("GenerateCode() error = %v", err)
+	}
+	if err := authService.ConfirmTwoFactorSetup(ctx, 1, code); err != nil {
+		t.Fatalf("ConfirmTwoFactorSetup() error = %v", err)
+	}
+
+	socialRepository := repo.NewMemoryRepository([]oauth2model.UserSocial{{
+		ID: 1, SID: "fixture-github-id", Source: service.SourceGithub, UserID: 1,
+	}})
+	stateStore := service.NewMemoryStateStore()
+	const state = "oauth2-two-factor-state"
+	if err := stateStore.Set(ctx, state, service.StatePayload{Type: service.AuthTypeLogin}, time.Minute); err != nil {
+		t.Fatalf("StateStore.Set() error = %v", err)
+	}
+	oauthService := service.New(service.Options{
+		Repository: socialRepository,
+		AdminRepo:  adminRepository,
+		Auth:       authService,
+		StateStore: stateStore,
+		Providers: map[string]service.Provider{
+			service.SourceGithub: fixtureOAuthProvider{user: service.ProviderUser{
+				ID: "fixture-github-id", Username: "admin",
+			}},
+		},
+	})
+	sessionsBefore, err := adminRepository.ListSessions(ctx, adminrepo.SessionFilter{})
+	if err != nil {
+		t.Fatalf("ListSessions(before callback) error = %v", err)
+	}
+	result, err := oauthService.Callback(
+		ctx, service.SourceGithub, "fixture-code", state, adminservice.RequestMetadata{},
+	)
+	if err != nil {
+		t.Fatalf("Callback() error = %v", err)
+	}
+	if !result.TwoFactorRequired || result.TwoFactorChallengeToken == "" ||
+		result.TwoFactorChallengeExpiresIn <= 0 || result.AccessToken != "" ||
+		result.SessionUUID != "" || result.Refresh != "" {
+		t.Fatalf("Callback() = %+v, want TOTP challenge without session credentials", result)
+	}
+	sessionsAfter, err := adminRepository.ListSessions(ctx, adminrepo.SessionFilter{})
+	if err != nil {
+		t.Fatalf("ListSessions(after callback) error = %v", err)
+	}
+	if len(sessionsAfter) != len(sessionsBefore) {
+		t.Fatalf("sessions after OAuth password stage = %d, want unchanged %d", len(sessionsAfter), len(sessionsBefore))
 	}
 }
 

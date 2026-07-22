@@ -107,6 +107,14 @@ func (h Handler) ResetUserPassword(c fiber.Ctx) error {
 	return mutationSuccess(c, h.users.ResetPassword(c.RequestCtx(), id, param.Password))
 }
 
+func (h Handler) ResetUserTwoFactor(c fiber.Ctx) error {
+	id, err := parseID(c.Params("pk"))
+	if err != nil {
+		return err
+	}
+	return mutationSuccess(c, h.auth.ResetTwoFactor(c.RequestCtx(), id))
+}
+
 func (h Handler) UpdateCurrentUserNickname(c fiber.Ctx) error {
 	var param dto.UserNicknameParam
 	if err := c.Bind().Body(&param); err != nil {

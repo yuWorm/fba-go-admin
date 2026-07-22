@@ -65,11 +65,12 @@ func (Module) Register(ctx plugin.Context) error {
 	// OAuth-issued sessions must use the same signer and refresh-token store as
 	// the Admin runtime; constructing a default AuthService produces unusable tokens.
 	authService := adminservice.NewAuthServiceWithOptions(adminRepository, adminservice.AuthServiceOptions{
-		ConfigProvider: configProvider,
-		Redis:          redisClient,
-		RedisKeyPrefix: ctx.Config().Redis.KeyPrefix,
-		Auth:           ctx.Config().Auth,
-		TokenService:   tokenService,
+		ConfigProvider:  configProvider,
+		Redis:           redisClient,
+		RedisKeyPrefix:  ctx.Config().Redis.KeyPrefix,
+		Auth:            ctx.Config().Auth,
+		TokenService:    tokenService,
+		TwoFactorIssuer: ctx.Config().App.Name,
 	})
 	var locationResolver adminservice.IPLocationResolver
 	_ = ctx.Container().Resolve(&locationResolver)

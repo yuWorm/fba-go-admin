@@ -54,6 +54,7 @@ type AuthService struct {
 	configProvider  AdminConfigProvider
 	redis           RedisClient
 	keys            redisx.Keys
+	twoFactor       *twoFactorService
 	mu              sync.Mutex
 	captchas        map[string]string
 	loginFailures   map[int]int
@@ -61,11 +62,12 @@ type AuthService struct {
 }
 
 type AuthServiceOptions struct {
-	ConfigProvider AdminConfigProvider
-	Redis          RedisClient
-	RedisKeyPrefix string
-	Auth           config.AuthOptions
-	TokenService   coreauth.TokenService
+	ConfigProvider  AdminConfigProvider
+	Redis           RedisClient
+	RedisKeyPrefix  string
+	Auth            config.AuthOptions
+	TokenService    coreauth.TokenService
+	TwoFactorIssuer string
 }
 
 func NewAuthService(repository repo.Repository) *AuthService {
@@ -87,6 +89,7 @@ func NewAuthServiceWithOptions(repository repo.Repository, opts AuthServiceOptio
 	if refreshTTL <= 0 {
 		refreshTTL = defaultRefreshTokenTTL
 	}
+	twoFactor := newTwoFactorService(repository, opts.Auth, opts.TwoFactorIssuer)
 	return &AuthService{
 		repo:            repository,
 		tokenService:    tokenService,
@@ -94,6 +97,7 @@ func NewAuthServiceWithOptions(repository repo.Repository, opts AuthServiceOptio
 		configProvider:  adminConfigProvider(opts.ConfigProvider),
 		redis:           opts.Redis,
 		keys:            redisx.NewKeys(opts.RedisKeyPrefix),
+		twoFactor:       twoFactor,
 		captchas:        map[string]string{},
 		loginFailures:   map[int]int{},
 		userLocks:       map[int]time.Time{},
@@ -170,21 +174,7 @@ func (s *AuthService) Login(ctx context.Context, param dto.AuthLoginParam, meta 
 		s.recordLoginLog(ctx, model.User{}, param.Username, loginLogFail, err.Error(), meta)
 		return dto.LoginToken{}, "", err
 	}
-	user, err = s.updateUserLoginTime(ctx, user)
-	if err != nil {
-		return dto.LoginToken{}, "", err
-	}
-	sessionID, err := randomID()
-	if err != nil {
-		return dto.LoginToken{}, "", authError("令牌创建失败")
-	}
-	sessionUUID := "session-" + sessionID
-	token, refresh, err := s.issueLoginToken(ctx, user, sessionUUID, passwordExpireDaysRemaining, meta)
-	if err != nil {
-		return dto.LoginToken{}, "", err
-	}
-	s.recordLoginLog(ctx, user, param.Username, loginLogSuccess, loginSuccessMsg, meta)
-	return token, refresh, nil
+	return s.loginOrChallenge(ctx, user, passwordExpireDaysRemaining, meta, loginSuccessMsg)
 }
 
 func (s *AuthService) SwaggerLogin(ctx context.Context, username string, password string, meta RequestMetadata) (dto.SwaggerToken, error) {
@@ -192,6 +182,15 @@ func (s *AuthService) SwaggerLogin(ctx context.Context, username string, passwor
 	user, _, err := s.verifyUser(ctx, username, password)
 	if err != nil {
 		s.recordLoginLog(ctx, model.User{}, username, loginLogFail, err.Error(), meta)
+		return dto.SwaggerToken{}, err
+	}
+	twoFactorEnabled, err := s.twoFactor.Enabled(ctx, user.ID)
+	if err != nil {
+		return dto.SwaggerToken{}, err
+	}
+	if twoFactorEnabled {
+		err := authError("已启用双重认证的账号必须使用普通登录入口")
+		s.recordLoginLog(ctx, user, username, loginLogFail, err.Error(), meta)
 		return dto.SwaggerToken{}, err
 	}
 	user, err = s.updateUserLoginTime(ctx, user)
@@ -225,21 +224,7 @@ func (s *AuthService) OAuth2Login(ctx context.Context, user model.User, meta Req
 	if user.Status != 1 {
 		return dto.LoginToken{}, "", authError("用户已被锁定, 请联系统管理员")
 	}
-	user, err := s.updateUserLoginTime(ctx, user)
-	if err != nil {
-		return dto.LoginToken{}, "", err
-	}
-	sessionID, err := randomID()
-	if err != nil {
-		return dto.LoginToken{}, "", authError("令牌创建失败")
-	}
-	sessionUUID := "session-" + sessionID
-	token, refresh, err := s.issueLoginToken(ctx, user, sessionUUID, nil, meta)
-	if err != nil {
-		return dto.LoginToken{}, "", err
-	}
-	s.recordLoginLog(ctx, user, user.Username, loginLogSuccess, oauth2LoginSuccessMsg, meta)
-	return token, refresh, nil
+	return s.loginOrChallenge(ctx, user, nil, meta, oauth2LoginSuccessMsg)
 }
 
 func (s *AuthService) Refresh(ctx context.Context, refreshToken string, meta RequestMetadata) (dto.AccessTokenBase, string, error) {
@@ -480,6 +465,7 @@ func (s *AuthService) issueLoginToken(ctx context.Context, user model.User, sess
 	if err := s.upsertSession(ctx, newSession(user, sessionUUID, access, expiresAt, meta, &refreshHash, &refreshExpiresAt)); err != nil {
 		return dto.LoginToken{}, "", err
 	}
+	userDetail := dto.UserFromModel(user)
 	return dto.LoginToken{
 		AccessTokenBase: dto.AccessTokenBase{
 			AccessToken:           access,
@@ -487,7 +473,7 @@ func (s *AuthService) issueLoginToken(ctx context.Context, user model.User, sess
 			SessionUUID:           sessionUUID,
 		},
 		PasswordExpireDaysRemaining: passwordExpireDaysRemaining,
-		User:                        dto.UserFromModel(user),
+		User:                        &userDetail,
 	}, refresh, nil
 }
 

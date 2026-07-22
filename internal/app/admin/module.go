@@ -57,15 +57,19 @@ func (Module) Register(ctx plugin.Context) error {
 		if err := ctx.Migration(adminmigration.ReadPermissionMigration(provider)); err != nil {
 			return err
 		}
+		if err := ctx.Migration(adminmigration.TwoFactorMigration(provider)); err != nil {
+			return err
+		}
 	}
 	var redisClient service.RedisClient
 	_ = ctx.Container().Resolve(&redisClient)
 	var onlineStore realtime.OnlineStore
 	var tokenService coreauth.TokenService
-	if !ctx.Container().Resolve(&tokenService) || tokenService == nil {
-		if err := validateAdminJWTOptions(ctx.Config().Auth); err != nil {
-			return fmt.Errorf("admin authentication configuration: %w", err)
-		}
+	hasTokenService := ctx.Container().Resolve(&tokenService) && tokenService != nil
+	if err := validateAdminAuthOptions(ctx.Config().Auth, !hasTokenService); err != nil {
+		return fmt.Errorf("admin authentication configuration: %w", err)
+	}
+	if !hasTokenService {
 		tokenService = coreauth.NewJWTService(ctx.Config().Auth)
 		if err := ctx.Provide(func() coreauth.TokenService {
 			return tokenService
@@ -147,7 +151,17 @@ func (p deferredAdminConfigProvider) current() service.AdminConfigProvider {
 	return service.DefaultAdminConfigProvider{}
 }
 
-func validateAdminJWTOptions(options config.AuthOptions) error {
+func validateAdminAuthOptions(options config.AuthOptions, requireJWT bool) error {
+	encryptionKey := options.TOTPEncryptionKey
+	if encryptionKey == "" {
+		encryptionKey = options.JWTSecret
+	}
+	if len([]byte(encryptionKey)) < 32 {
+		return fmt.Errorf("TOTP encryption key must contain at least 32 bytes")
+	}
+	if !requireJWT {
+		return nil
+	}
 	if len([]byte(options.JWTSecret)) < 32 {
 		return fmt.Errorf("JWT secret must contain at least 32 bytes")
 	}

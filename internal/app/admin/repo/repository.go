@@ -79,6 +79,15 @@ type Repository interface {
 	CreateUserPasswordHistory(ctx context.Context, userID int, password string) error
 	UpdateUserPermission(ctx context.Context, id int, permissionType string) error
 	DeleteUser(ctx context.Context, id int) error
+	GetUserTwoFactor(ctx context.Context, userID int) (model.UserTwoFactor, error)
+	GetUserTwoFactorByChallenge(ctx context.Context, challengeHash string, now time.Time) (model.UserTwoFactor, error)
+	SavePendingUserTwoFactor(ctx context.Context, item model.UserTwoFactor) (bool, error)
+	EnableUserTwoFactor(ctx context.Context, userID int, expectedCiphertext string, lastUsedStep int64, now time.Time) (bool, error)
+	AdvanceUserTwoFactorStep(ctx context.Context, userID int, step int64) (bool, error)
+	CreateUserTwoFactorChallenge(ctx context.Context, userID int, challengeHash string, expiresAt time.Time) (bool, error)
+	RecordUserTwoFactorChallengeFailure(ctx context.Context, challengeHash string, now time.Time, maxAttempts int) error
+	ConsumeUserTwoFactorChallenge(ctx context.Context, userID int, challengeHash string, step int64, now time.Time, maxAttempts int) (bool, error)
+	DeleteUserTwoFactor(ctx context.Context, userID int) error
 	UserRoles(ctx context.Context, userID int) ([]model.Role, error)
 	AllRoles(ctx context.Context) ([]model.Role, error)
 	GetRole(ctx context.Context, id int) (model.Role, error)

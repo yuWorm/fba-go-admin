@@ -46,10 +46,13 @@ type Options struct {
 }
 
 type CallbackResult struct {
-	Binding     bool
-	AccessToken string
-	SessionUUID string
-	Refresh     string
+	Binding                     bool
+	AccessToken                 string
+	SessionUUID                 string
+	Refresh                     string
+	TwoFactorRequired           bool
+	TwoFactorChallengeToken     string
+	TwoFactorChallengeExpiresIn int
 }
 
 func New(options Options) *Service {
@@ -204,9 +207,12 @@ func (s *Service) Callback(ctx context.Context, source string, code string, stat
 		return CallbackResult{}, err
 	}
 	return CallbackResult{
-		AccessToken: token.AccessToken,
-		SessionUUID: token.SessionUUID,
-		Refresh:     refresh,
+		AccessToken:                 token.AccessToken,
+		SessionUUID:                 token.SessionUUID,
+		Refresh:                     refresh,
+		TwoFactorRequired:           token.TwoFactorRequired,
+		TwoFactorChallengeToken:     token.TwoFactorChallengeToken,
+		TwoFactorChallengeExpiresIn: token.TwoFactorChallengeExpiresIn,
 	}, nil
 }
 

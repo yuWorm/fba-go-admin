@@ -169,3 +169,17 @@ func ReadPermissionMigration(provider db.Provider) coremigration.Migration {
 		},
 	}
 }
+
+// TwoFactorMigration is deliberately separate from 0001: changing an already
+// applied migration would not create the table on existing installations.
+func TwoFactorMigration(provider db.Provider) coremigration.Migration {
+	return coremigration.Migration{
+		Scope:    "plugin:admin",
+		Version:  "0007",
+		Name:     "admin user TOTP authentication",
+		Checksum: "go:admin:0007-user-totp",
+		Up: func(ctx context.Context) error {
+			return provider.Write().WithContext(ctx).AutoMigrate(&model.UserTwoFactor{})
+		},
+	}
+}

@@ -2,7 +2,10 @@ package repo_test
 
 import (
 	"context"
+	"errors"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -343,6 +346,111 @@ func TestGORMRepositoryPersistsLogs(t *testing.T) {
 	}
 	if total != 0 {
 		t.Fatalf("opera log total after clear = %d, want 0", total)
+	}
+}
+
+func TestGORMRepositoryConsumesTwoFactorChallengeAtomically(t *testing.T) {
+	ctx := context.Background()
+	provider := newGORMProvider(t)
+	if err := adminmigration.TwoFactorMigration(provider).Up(ctx); err != nil {
+		t.Fatalf("TwoFactorMigration() error = %v", err)
+	}
+	sqlDB, err := provider.Write().DB()
+	if err != nil {
+		t.Fatalf("DB() error = %v", err)
+	}
+	// A single SQLite connection avoids driver-level table-lock failures while
+	// still exercising all concurrent calls against the conditional SQL update.
+	sqlDB.SetMaxOpenConns(1)
+	repository := seedGORMRepository(t, provider)
+	now := time.Now()
+	setupExpiresAt := now.Add(time.Minute)
+	stored, err := repository.SavePendingUserTwoFactor(ctx, model.UserTwoFactor{
+		UserID:           1,
+		SecretCiphertext: "encrypted",
+		SetupExpiresAt:   &setupExpiresAt,
+	})
+	if err != nil || !stored {
+		t.Fatalf("SavePendingUserTwoFactor() = %v, %v", stored, err)
+	}
+	enabled, err := repository.EnableUserTwoFactor(ctx, 1, "encrypted", 100, now)
+	if err != nil || !enabled {
+		t.Fatalf("EnableUserTwoFactor() = %v, %v", enabled, err)
+	}
+	created, err := repository.CreateUserTwoFactorChallenge(ctx, 1, "challenge-hash", now.Add(time.Minute))
+	if err != nil || !created {
+		t.Fatalf("CreateUserTwoFactorChallenge() = %v, %v", created, err)
+	}
+
+	var successes atomic.Int32
+	var wait sync.WaitGroup
+	for range 16 {
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			consumed, err := repository.ConsumeUserTwoFactorChallenge(
+				ctx, 1, "challenge-hash", 101, now, 5,
+			)
+			if err != nil {
+				t.Errorf("ConsumeUserTwoFactorChallenge() error = %v", err)
+				return
+			}
+			if consumed {
+				successes.Add(1)
+			}
+		}()
+	}
+	wait.Wait()
+	if successes.Load() != 1 {
+		t.Fatalf("successful challenge consumptions = %d, want 1", successes.Load())
+	}
+	item, err := repository.GetUserTwoFactor(ctx, 1)
+	if err != nil {
+		t.Fatalf("GetUserTwoFactor() error = %v", err)
+	}
+	if item.LastUsedStep != 101 || item.ChallengeHash != nil || item.ChallengeExpiresAt != nil {
+		t.Fatalf("two-factor state = %+v, want consumed step and cleared challenge", item)
+	}
+
+	created, err = repository.CreateUserTwoFactorChallenge(ctx, 1, "limited-challenge", now.Add(time.Minute))
+	if err != nil || !created {
+		t.Fatalf("CreateUserTwoFactorChallenge(limit) = %v, %v", created, err)
+	}
+	var unexpectedErrors atomic.Int32
+	for range 16 {
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			err := repository.RecordUserTwoFactorChallengeFailure(ctx, "limited-challenge", now, 5)
+			if err != nil && !errors.Is(err, repo.ErrNotFound) {
+				unexpectedErrors.Add(1)
+			}
+		}()
+	}
+	wait.Wait()
+	if unexpectedErrors.Load() != 0 {
+		t.Fatalf("unexpected attempt-recording errors = %d", unexpectedErrors.Load())
+	}
+	item, err = repository.GetUserTwoFactor(ctx, 1)
+	if err != nil {
+		t.Fatalf("GetUserTwoFactor(after failures) error = %v", err)
+	}
+	if item.ChallengeAttempts != 5 || item.ChallengeHash != nil || item.ChallengeExpiresAt != nil {
+		t.Fatalf("limited challenge state = %+v, want five attempts and cleared challenge", item)
+	}
+	created, err = repository.CreateUserTwoFactorChallenge(ctx, 1, "password-change-challenge", now.Add(time.Minute))
+	if err != nil || !created {
+		t.Fatalf("CreateUserTwoFactorChallenge(password change) = %v, %v", created, err)
+	}
+	if err := repository.ResetUserPassword(ctx, 1, "replacement-hash"); err != nil {
+		t.Fatalf("ResetUserPassword() error = %v", err)
+	}
+	item, err = repository.GetUserTwoFactor(ctx, 1)
+	if err != nil {
+		t.Fatalf("GetUserTwoFactor(after password change) error = %v", err)
+	}
+	if !item.Enabled || item.ChallengeHash != nil || item.ChallengeExpiresAt != nil || item.ChallengeAttempts != 0 {
+		t.Fatalf("two-factor state after password change = %+v, want enabled binding without challenge", item)
 	}
 }
 

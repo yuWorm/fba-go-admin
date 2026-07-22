@@ -93,6 +93,7 @@ func (DataScope) TableName() string {
 type Seed struct {
 	Users                           []User
 	UserPasswordHistories           []UserPasswordHistory
+	UserTwoFactors                  []UserTwoFactor
 	Roles                           []Role
 	Menus                           []Menu
 	Depts                           []Dept

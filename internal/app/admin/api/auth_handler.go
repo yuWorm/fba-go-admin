@@ -65,11 +65,12 @@ func NewHandlerWithAdminOptions(repository repo.Repository, opts HandlerOptions)
 	}
 	return Handler{
 		auth: service.NewAuthServiceWithOptions(repository, service.AuthServiceOptions{
-			ConfigProvider: opts.ConfigProvider,
-			Redis:          opts.Redis,
-			RedisKeyPrefix: opts.Config.Redis.KeyPrefix,
-			Auth:           opts.Config.Auth,
-			TokenService:   opts.TokenService,
+			ConfigProvider:  opts.ConfigProvider,
+			Redis:           opts.Redis,
+			RedisKeyPrefix:  opts.Config.Redis.KeyPrefix,
+			Auth:            opts.Config.Auth,
+			TokenService:    opts.TokenService,
+			TwoFactorIssuer: opts.Config.App.Name,
 		}),
 		users: service.NewUserServiceWithOptions(repository, service.UserServiceOptions{
 			ConfigProvider: opts.ConfigProvider,
@@ -110,6 +111,57 @@ func (h Handler) Login(c fiber.Ctx) error {
 	}
 	h.setRefreshCookie(c, refresh)
 	return c.JSON(response.Success(token))
+}
+
+func (h Handler) CompleteTwoFactorLogin(c fiber.Ctx) error {
+	var param dto.TwoFactorLoginParam
+	if err := c.Bind().Body(&param); err != nil {
+		return err
+	}
+	token, refresh, err := h.auth.CompleteTwoFactorLogin(
+		c.RequestCtx(), param, requestMetadataWithResolver(c, h.location),
+	)
+	if err != nil {
+		return err
+	}
+	h.setRefreshCookie(c, refresh)
+	return c.JSON(response.Success(token))
+}
+
+func (h Handler) TwoFactorStatus(c fiber.Ctx) error {
+	status, err := h.auth.TwoFactorStatus(c.RequestCtx(), currentUserID(c))
+	if err != nil {
+		return err
+	}
+	return c.JSON(response.Success(status))
+}
+
+func (h Handler) BeginTwoFactorSetup(c fiber.Ctx) error {
+	var param dto.TwoFactorSetupParam
+	if err := c.Bind().Body(&param); err != nil {
+		return err
+	}
+	setup, err := h.auth.BeginTwoFactorSetup(c.RequestCtx(), currentUserID(c), param.Password)
+	if err != nil {
+		return err
+	}
+	return c.JSON(response.Success(setup))
+}
+
+func (h Handler) ConfirmTwoFactorSetup(c fiber.Ctx) error {
+	var param dto.TwoFactorConfirmParam
+	if err := c.Bind().Body(&param); err != nil {
+		return err
+	}
+	return mutationSuccess(c, h.auth.ConfirmTwoFactorSetup(c.RequestCtx(), currentUserID(c), param.Code))
+}
+
+func (h Handler) DisableTwoFactor(c fiber.Ctx) error {
+	var param dto.TwoFactorDisableParam
+	if err := c.Bind().Body(&param); err != nil {
+		return err
+	}
+	return mutationSuccess(c, h.auth.DisableTwoFactor(c.RequestCtx(), currentUserID(c), param.Password, param.Code))
 }
 
 func (h Handler) LoginSwagger(c fiber.Ctx) error {

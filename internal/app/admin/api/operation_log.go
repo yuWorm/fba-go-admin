@@ -27,6 +27,10 @@ var operationLogRedactKeys = map[string]struct{}{
 	"old_password":     {},
 	"new_password":     {},
 	"confirm_password": {},
+	"captcha":          {},
+	"code":             {},
+	"state":            {},
+	"challenge_token":  {},
 }
 
 func WithOperationLogging(handler Handler, apiBasePath string, routes []plugin.Route) []plugin.Route {

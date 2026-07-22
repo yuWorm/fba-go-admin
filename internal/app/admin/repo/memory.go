@@ -19,6 +19,7 @@ type MemoryRepository struct {
 	mu                              sync.RWMutex
 	users                           []model.User
 	userPasswordHistories           []model.UserPasswordHistory
+	userTwoFactors                  []model.UserTwoFactor
 	roles                           []model.Role
 	menus                           []model.Menu
 	depts                           []model.Dept
@@ -106,6 +107,7 @@ func NewMemoryRepository(seed model.Seed) *MemoryRepository {
 	return &MemoryRepository{
 		users:                           append([]model.User(nil), seed.Users...),
 		userPasswordHistories:           append([]model.UserPasswordHistory(nil), seed.UserPasswordHistories...),
+		userTwoFactors:                  append([]model.UserTwoFactor(nil), seed.UserTwoFactors...),
 		roles:                           append([]model.Role(nil), seed.Roles...),
 		menus:                           append([]model.Menu(nil), seed.Menus...),
 		depts:                           append([]model.Dept(nil), seed.Depts...),
@@ -144,6 +146,182 @@ func (r *MemoryRepository) GetUser(_ context.Context, id int) (model.User, error
 		}
 	}
 	return model.User{}, ErrNotFound
+}
+
+func (r *MemoryRepository) GetUserTwoFactor(_ context.Context, userID int) (model.UserTwoFactor, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, item := range r.userTwoFactors {
+		if item.UserID == userID {
+			return cloneUserTwoFactor(item), nil
+		}
+	}
+	return model.UserTwoFactor{}, ErrNotFound
+}
+
+func (r *MemoryRepository) GetUserTwoFactorByChallenge(_ context.Context, challengeHash string, now time.Time) (model.UserTwoFactor, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, item := range r.userTwoFactors {
+		if item.Enabled && item.ChallengeHash != nil && *item.ChallengeHash == challengeHash &&
+			item.ChallengeExpiresAt != nil && item.ChallengeExpiresAt.After(now) {
+			return cloneUserTwoFactor(item), nil
+		}
+	}
+	return model.UserTwoFactor{}, ErrNotFound
+}
+
+func (r *MemoryRepository) SavePendingUserTwoFactor(_ context.Context, item model.UserTwoFactor) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !hasUser(r.users, item.UserID) {
+		return false, ErrNotFound
+	}
+	now := time.Now()
+	item.Enabled = false
+	item.LastUsedStep = -1
+	item.ChallengeHash = nil
+	item.ChallengeExpiresAt = nil
+	item.ChallengeAttempts = 0
+	item.UpdatedTime = now
+	for i := range r.userTwoFactors {
+		if r.userTwoFactors[i].UserID != item.UserID {
+			continue
+		}
+		if r.userTwoFactors[i].Enabled {
+			return false, nil
+		}
+		item.CreatedTime = r.userTwoFactors[i].CreatedTime
+		r.userTwoFactors[i] = cloneUserTwoFactor(item)
+		return true, nil
+	}
+	item.CreatedTime = now
+	r.userTwoFactors = append(r.userTwoFactors, cloneUserTwoFactor(item))
+	return true, nil
+}
+
+func (r *MemoryRepository) EnableUserTwoFactor(_ context.Context, userID int, expectedCiphertext string, lastUsedStep int64, now time.Time) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := range r.userTwoFactors {
+		item := &r.userTwoFactors[i]
+		if item.UserID != userID || item.Enabled || item.SecretCiphertext != expectedCiphertext ||
+			item.SetupExpiresAt == nil || !item.SetupExpiresAt.After(now) {
+			continue
+		}
+		item.Enabled = true
+		item.LastUsedStep = lastUsedStep
+		item.SetupExpiresAt = nil
+		item.UpdatedTime = time.Now()
+		return true, nil
+	}
+	return false, nil
+}
+
+func (r *MemoryRepository) AdvanceUserTwoFactorStep(_ context.Context, userID int, step int64) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := range r.userTwoFactors {
+		item := &r.userTwoFactors[i]
+		if item.UserID != userID || !item.Enabled || item.LastUsedStep >= step {
+			continue
+		}
+		item.LastUsedStep = step
+		item.UpdatedTime = time.Now()
+		return true, nil
+	}
+	return false, nil
+}
+
+func (r *MemoryRepository) CreateUserTwoFactorChallenge(_ context.Context, userID int, challengeHash string, expiresAt time.Time) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := range r.userTwoFactors {
+		item := &r.userTwoFactors[i]
+		if item.UserID != userID || !item.Enabled {
+			continue
+		}
+		item.ChallengeHash = stringPointer(challengeHash)
+		item.ChallengeExpiresAt = timePointer(expiresAt)
+		item.ChallengeAttempts = 0
+		item.UpdatedTime = time.Now()
+		return true, nil
+	}
+	return false, nil
+}
+
+func (r *MemoryRepository) RecordUserTwoFactorChallengeFailure(_ context.Context, challengeHash string, now time.Time, maxAttempts int) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := range r.userTwoFactors {
+		item := &r.userTwoFactors[i]
+		if item.ChallengeHash == nil || *item.ChallengeHash != challengeHash ||
+			item.ChallengeExpiresAt == nil || !item.ChallengeExpiresAt.After(now) {
+			continue
+		}
+		item.ChallengeAttempts++
+		item.UpdatedTime = time.Now()
+		if item.ChallengeAttempts >= maxAttempts {
+			item.ChallengeHash = nil
+			item.ChallengeExpiresAt = nil
+		}
+		return nil
+	}
+	return ErrNotFound
+}
+
+func (r *MemoryRepository) ConsumeUserTwoFactorChallenge(_ context.Context, userID int, challengeHash string, step int64, now time.Time, maxAttempts int) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := range r.userTwoFactors {
+		item := &r.userTwoFactors[i]
+		if item.UserID != userID || !item.Enabled || item.ChallengeHash == nil ||
+			*item.ChallengeHash != challengeHash || item.ChallengeExpiresAt == nil ||
+			!item.ChallengeExpiresAt.After(now) || item.ChallengeAttempts >= maxAttempts ||
+			item.LastUsedStep >= step {
+			continue
+		}
+		item.LastUsedStep = step
+		item.ChallengeHash = nil
+		item.ChallengeExpiresAt = nil
+		item.ChallengeAttempts = 0
+		item.UpdatedTime = time.Now()
+		return true, nil
+	}
+	return false, nil
+}
+
+func (r *MemoryRepository) DeleteUserTwoFactor(_ context.Context, userID int) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := range r.userTwoFactors {
+		if r.userTwoFactors[i].UserID == userID {
+			r.userTwoFactors = append(r.userTwoFactors[:i], r.userTwoFactors[i+1:]...)
+			break
+		}
+	}
+	return nil
+}
+
+func cloneUserTwoFactor(item model.UserTwoFactor) model.UserTwoFactor {
+	if item.ChallengeHash != nil {
+		item.ChallengeHash = stringPointer(*item.ChallengeHash)
+	}
+	if item.SetupExpiresAt != nil {
+		item.SetupExpiresAt = timePointer(*item.SetupExpiresAt)
+	}
+	if item.ChallengeExpiresAt != nil {
+		item.ChallengeExpiresAt = timePointer(*item.ChallengeExpiresAt)
+	}
+	return item
+}
+
+func stringPointer(value string) *string {
+	return &value
+}
+
+func timePointer(value time.Time) *time.Time {
+	return &value
 }
 
 func (r *MemoryRepository) GetUserByUsername(_ context.Context, username string) (model.User, error) {
@@ -317,12 +495,22 @@ func (r *MemoryRepository) ResetUserPassword(_ context.Context, id int, password
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for i := range r.users {
-		if r.users[i].ID == id && r.users[i].Deleted == 0 {
-			now := time.Now()
-			r.users[i].Password = password
-			r.users[i].LastPasswordChangedTime = &now
-			return nil
+		if r.users[i].ID != id || r.users[i].Deleted != 0 {
+			continue
 		}
+		now := time.Now()
+		r.users[i].Password = password
+		r.users[i].LastPasswordChangedTime = &now
+		for j := range r.userTwoFactors {
+			if r.userTwoFactors[j].UserID == id {
+				r.userTwoFactors[j].ChallengeHash = nil
+				r.userTwoFactors[j].ChallengeExpiresAt = nil
+				r.userTwoFactors[j].ChallengeAttempts = 0
+				r.userTwoFactors[j].UpdatedTime = now
+				break
+			}
+		}
+		return nil
 	}
 	return ErrNotFound
 }
@@ -412,6 +600,12 @@ func (r *MemoryRepository) DeleteUser(_ context.Context, id int) error {
 			r.users[i].Deleted = id
 			r.users[i].DeletedTime = &now
 			delete(r.userRoles, id)
+			for j := range r.userTwoFactors {
+				if r.userTwoFactors[j].UserID == id {
+					r.userTwoFactors = append(r.userTwoFactors[:j], r.userTwoFactors[j+1:]...)
+					break
+				}
+			}
 			return nil
 		}
 	}
